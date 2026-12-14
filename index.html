@@ -51,25 +51,25 @@ function saveSlide(){
   if(Object.keys(e).length)ED[k]=e;else delete ED[k];
   try{localStorage.setItem(WKEY,JSON.stringify(ED));}catch(err){}
 }
+document.addEventListener("selectionchange",function(){
+  if(!editMode)return;
+  var s=window.getSelection();
+  var node=s&&s.anchorNode?s.anchorNode:null;
+  var el=node?(node.nodeType===1?node:node.parentElement):null;
+  while(el&&!el.matches(EDSEL))el=el.parentElement;
+  selEl=el||null;
+  var b=el?el.closest(".box"):null;
+  document.querySelectorAll(".box.esel").forEach(function(x){x.classList.remove("esel");});
+  selBox=b||null;
+  if(b)b.classList.add("esel");
+  updateTb();
+});
 function toggleEdit(){
   editMode=!editMode;
   document.body.classList.toggle("edit-mode",editMode);
   document.getElementById("edit-btn").textContent=editMode?"Klar":"Redigera";
   document.getElementById("edit-tb").style.display=editMode?"flex":"none";
-  document.querySelectorAll(EDSEL).forEach(function(el){
-    el.contentEditable=editMode?"true":"false";
-    if(editMode){
-      el.onmousedown=function(){
-        selEl=el;
-        var b=el.closest(".box");
-        document.querySelectorAll(".box.esel").forEach(function(x){x.classList.remove("esel");});
-        if(b){b.classList.add("esel");selBox=b;}else{selBox=null;}
-        setTimeout(updateTb,0);
-      };
-    } else {
-      el.onmousedown=null;
-    }
-  });
+  document.querySelectorAll(EDSEL).forEach(function(el){el.contentEditable=editMode?"true":"false";});
   if(!editMode){saveSlide();selEl=null;selBox=null;document.querySelectorAll(".box.esel").forEach(function(b){b.classList.remove("esel");});showNav();}
   updateTb();
 }
