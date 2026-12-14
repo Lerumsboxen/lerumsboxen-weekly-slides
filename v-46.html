@@ -8,10 +8,10 @@ function toggleFs(){document.body.classList.toggle("fs-mode");try{if(document.bo
 document.addEventListener("keydown",function(e){if(editMode&&(e.key==="ArrowRight"||e.key==="ArrowLeft")){if(!document.activeElement||!document.activeElement.classList.contains("ed")){if(e.key==="ArrowRight")go(1);if(e.key==="ArrowLeft")go(-1);}return;}if(e.key==="ArrowRight")go(1);if(e.key==="ArrowLeft")go(-1);if(e.key==="f"||e.key==="F")toggleFs();resetHide();});
 var hideTimer;
 var navEl=document.querySelector(".nav"),lblEl=document.getElementById("lbl");
-function showNav(){navEl.style.opacity="1";lblEl.style.opacity="1";document.body.classList.remove("hide-cursor");}
-function hideNav(){if(editMode)return;navEl.style.opacity="0";lblEl.style.opacity="0";document.body.classList.add("hide-cursor");}
+function showNav(){navEl.style.opacity="1";if(lblEl)lblEl.style.opacity="1";document.body.classList.remove("hide-cursor");}
+function hideNav(){if(editMode)return;navEl.style.opacity="0";if(lblEl)lblEl.style.opacity="0";document.body.classList.add("hide-cursor");}
 function resetHide(){showNav();clearTimeout(hideTimer);hideTimer=setTimeout(hideNav,2500);}
-navEl.style.transition="opacity .4s";lblEl.style.transition="opacity .4s";
+navEl.style.transition="opacity .4s";if(lblEl)lblEl.style.transition="opacity .4s";
 document.addEventListener("mousemove",resetHide);
 document.addEventListener("click",resetHide);
 var editMode=false,selEl=null,selBox=null;
