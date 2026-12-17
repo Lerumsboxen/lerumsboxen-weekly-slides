@@ -25,7 +25,7 @@ jobs:
       - name: Authenticate clasp
         env:
           CLASPRC: ${{ secrets.CLASPRC_JSON }}
-        run: echo "$CLASPRC" > ~/.clasprc.json
+        run: node -e "require('fs').writeFileSync(require('os').homedir()+'/.clasprc.json', process.env.CLASPRC)"
 
       - name: Push to Apps Script
         run: clasp push --force
