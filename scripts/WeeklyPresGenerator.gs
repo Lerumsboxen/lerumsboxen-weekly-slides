@@ -1,0 +1,1264 @@
+/**
+ * Lerumsboxen — Weekly Presentation Generator
+ * Stöder format: 'html' | 'slides' | 'both'  (default: 'html')
+ * Veckoutlösaren genererar alltid båda formaten.
+ */
+
+// Sätt upp tidsstyrd trigger: kör forceUpdateSlides varje fredag 11:00
+// Kör denna funktion EN gång manuellt, sedan sköter triggern sig själv
+function setupWeeklyTrigger() {
+  // Ta bort gamla triggers med samma namn för att undvika dubbletter
+  ScriptApp.getProjectTriggers().forEach(function(t) {
+    if (t.getHandlerFunction() === 'forceUpdateSlides') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('forceUpdateSlides')
+    .timeBased()
+    .onWeekDay(ScriptApp.WeekDay.FRIDAY)
+    .atHour(11)
+    .create();
+  Logger.log('Trigger skapad: forceUpdateSlides körs varje fredag kl. 11.');
+}
+
+// ---- Konfiguration -----------------------------------------------------------
+var SPREADSHEET_ID   = '1_2IadlRhmbO611DhSvrzX3jgsWjAfR1l7_2mlYyDHfM';
+var SHEET_NAME       = '2026';
+var TEMPLATE_PRES_ID = '1_aDBLfbjuh0yL6pMhwZ2MS1v1X9k_yVvCvD3ze4Htb0';
+var MAIN_FOLDER_ID   = '151OzJOmjgAz7Q4Auo8kfSAEleqLqR_kA';
+var SLIDES_SECRET    = '1337';
+
+var LOGO_IMG = '<img src="data:image/png;base64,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" class="logo-img" alt="">';
+
+var SWE_DAYS   = ['Söndag','Måndag','Tisdag','Onsdag','Torsdag','Fredag','Lördag'];
+var SWE_MONTHS = ['Januari','Februari','Mars','April','Maj','Juni','Juli',
+                  'Augusti','September','Oktober','November','December'];
+
+// Färger
+var ORANGE = '#FF9900';
+var WHITE  = '#FFFFFF';
+var GREY   = '#ADADAD';
+
+var C = {
+  mainBg:   '#111111', mainAcc:   '#FF9900',
+  hyroxBg:  '#0A1628', hyroxAcc:  '#FFD700',
+  olyBg:    '#0F1E3D', olyAcc:    '#3B82F6',
+  endurBg:  '#062014', endurAcc:  '#10B981',
+  clubBg:   '#1A0A2E', clubAcc:   '#A855F7'
+};
+
+// ---- Web App endpoint --------------------------------------------------------
+
+/**
+ * GET  ?secret=1337                        → startsida med veckoval
+ * GET  ?secret=1337&isoMonday=2026-12-09   → presentation för specifik vecka
+ */
+function doGet(e) {
+  try {
+    var params = (e && e.parameter) || {};
+    if (params.secret !== SLIDES_SECRET) {
+      return HtmlService.createHtmlOutput('<body style="font:16px sans-serif;padding:40px"><b>401 Unauthorized</b></body>');
+    }
+    if (params.isoMonday) {
+      var monday    = new Date(params.isoMonday + 'T00:00:00');
+      var isoStr    = Utilities.formatDate(monday, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+      var weekLabel = 'V. ' + isoWeekNumber_(monday);
+      var days      = getWeekData_(isoStr);
+      var html      = buildHtml_(days, weekLabel);
+      return HtmlService.createHtmlOutput(html)
+        .setTitle(weekLabel + ' — Lerumsboxen')
+        .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+    } else {
+      var baseUrl = ScriptApp.getService().getUrl() + '?secret=' + SLIDES_SECRET + '&isoMonday=';
+      return HtmlService.createHtmlOutput(buildIndexHtml_(baseUrl))
+        .setTitle('Lerumsboxen — Veckopresentationer')
+        .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+    }
+  } catch(err) {
+    return HtmlService.createHtmlOutput('<body style="font:16px sans-serif;padding:40px"><b>Fel:</b> ' + err.message + '</body>');
+  }
+}
+
+function buildIndexHtml_(baseUrl) {
+  var tz    = Session.getScriptTimeZone();
+  var today = new Date();
+  var dow   = today.getDay();
+  var thisMonday = new Date(today);
+  thisMonday.setDate(today.getDate() + (dow === 0 ? -6 : 1 - dow));
+  thisMonday.setHours(0,0,0,0);
+
+  var weeks = [];
+  for (var i = -2; i <= 9; i++) {
+    var mon = new Date(thisMonday);
+    mon.setDate(thisMonday.getDate() + i * 7);
+    var sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+    var iso = Utilities.formatDate(mon, tz, 'yyyy-MM-dd');
+    var wn  = isoWeekNumber_(mon);
+    var lbl = 'V.' + wn + '  ' + mon.getDate() + '/' + (mon.getMonth()+1) +
+              ' – ' + sun.getDate() + '/' + (sun.getMonth()+1);
+    weeks.push({iso:iso, label:lbl, cur: i===0, next: i===1});
+  }
+
+  var items = weeks.map(function(w) {
+    var tag  = w.next ? ' <span class="tag">Nästa vecka</span>' : w.cur ? ' <span class="tag cur">Denna vecka</span>' : '';
+    var cls  = w.next ? ' hi' : w.cur ? ' lo' : '';
+    return '<a href="' + baseUrl + w.iso + '" class="row' + cls + '">' + w.label + tag + '</a>';
+  }).join('');
+
+  var faviconHref = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%23111111' width='100' height='100'/%3E%3Ctext y='.9em' x='50' text-anchor='middle' font-size='82' fill='%23cc2200' font-family='Impact,sans-serif'%3ELB%3C/text%3E%3C/svg%3E";
+  return '<!doctype html><html lang="sv"><head>' +
+    '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>Lerumsboxen — Veckopresentationer</title>' +
+    '<link rel="icon" type="image/svg+xml" href="' + faviconHref + '">' +
+    '<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700&display=swap" rel="stylesheet">' +
+    '<style>' +
+    '*{box-sizing:border-box;margin:0;padding:0}' +
+    'body{background:#111;color:#fff;font-family:"Barlow Condensed",sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 20px;gap:20px}' +
+    '.eyebrow{font-size:.85rem;letter-spacing:.18em;text-transform:uppercase;color:rgba(255,255,255,.3)}' +
+    'h1{font-size:clamp(1.4rem,4vw,2.2rem);font-weight:700;letter-spacing:.06em;text-transform:uppercase}' +
+    '.list{display:flex;flex-direction:column;gap:6px;width:100%;max-width:420px}' +
+    '.row{display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border:1px solid rgba(255,255,255,.1);border-radius:4px;text-decoration:none;color:rgba(255,255,255,.75);font-size:1.05rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;background:rgba(255,255,255,.04);transition:background .12s,color .12s}' +
+    '.row:hover{background:rgba(255,255,255,.1);color:#fff}' +
+    '.row.lo{border-color:#FF9900;background:rgba(255,153,0,.22);color:#fff;font-size:1.1rem}' +
+    '.row.hi{border-color:rgba(255,153,0,.45);background:rgba(255,153,0,.07);color:rgba(255,255,255,.9)}' +
+    '.tag{font-size:.7rem;letter-spacing:.12em;padding:3px 8px;border-radius:2px;background:rgba(255,153,0,.25);color:#FF9900;white-space:nowrap}' +
+    '.tag.cur{background:#FF9900;color:#000;font-weight:700}' +
+    '</style></head><body>' +
+    '<div class="eyebrow">Lerumsboxen</div>' +
+    '<h1>Veckopresentationer</h1>' +
+    '<div class="list">' + items + '</div>' +
+    '</body></html>';
+}
+
+function doPost(e) {
+  try {
+    var body = JSON.parse(e.postData.contents);
+    if (body.secret !== SLIDES_SECRET) return json_({error: 'Unauthorized'});
+
+    var monday = body.isoMonday
+      ? new Date(body.isoMonday + 'T00:00:00')
+      : nextMonday_(new Date());
+
+    var isoStr    = Utilities.formatDate(monday, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    var weekLabel = 'V. ' + isoWeekNumber_(monday);
+    var thursday  = new Date(monday);
+    thursday.setDate(monday.getDate() + 3);
+    var destFolder = getOrCreateMonthFolder_(thursday);
+
+    var format = body.format || 'html'; // 'html' | 'slides' | 'both'
+    var days   = getWeekData_(isoStr);
+
+    var url = '';
+    var existed = false;
+
+    if (format === 'slides') {
+      var r = generateSlides_(days, weekLabel, destFolder);
+      url = r.url; existed = r.existed;
+    } else if (format === 'html') {
+      var r = generateHtml_(days, weekLabel, destFolder);
+      url = r.url; existed = r.existed;
+    } else { // 'both'
+      var rh = generateHtml_(days, weekLabel, destFolder);
+      var rs = generateSlides_(days, weekLabel, destFolder);
+      url = rh.url; existed = rh.existed || rs.existed;
+    }
+
+    return json_({ok: true, url: url, existed: existed});
+  } catch(err) {
+    return json_({ok: false, error: err.message});
+  }
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+// ---- Automation --------------------------------------------------------------
+
+// Regenerera HTML för de senaste 8 veckorna från kalkylbladet och pusha alla till GitHub
+// Kör denna EN gång för att fylla på historik och få veckoväljaren att fungera
+function regenerateAllWeeks() {
+  var today = new Date();
+  var nextMon = nextMonday_(today);
+  var weeksData = [];
+
+  // Kolla upp till 8 veckor bakåt (inklusive nästa vecka = 0)
+  for (var i = 0; i <= 8; i++) {
+    var monday = new Date(nextMon);
+    monday.setDate(nextMon.getDate() - (i * 7));
+    var isoMonday = Utilities.formatDate(monday, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    var weekLabel = 'V. ' + isoWeekNumber_(monday);
+    try {
+      var days = getWeekData_(isoMonday);
+      var hasContent = days.some(function(d) {
+        return d.warmup.length > 0 || d.strength.length > 0 || d.workout.length > 0 || d.hyrox.length > 0 || d.oly.length > 0 || d.kids.length > 0;
+      });
+      if (hasContent) {
+        weeksData.push({ label: weekLabel, days: days });
+        Logger.log('Hittade data: ' + weekLabel + ' (' + isoMonday + ')');
+      } else {
+        Logger.log('Ingen data: ' + weekLabel);
+      }
+    } catch(e) {
+      Logger.log('Fel för ' + weekLabel + ': ' + e);
+    }
+  }
+
+  if (!weeksData.length) { Logger.log('Ingen data hittades i kalkylbladet.'); return; }
+
+  var weeksList = weeksData.map(function(w) { return w.label; });
+  Logger.log('Genererar ' + weeksData.length + ' veckor: ' + weeksList.join(', '));
+
+  var pat = PropertiesService.getScriptProperties().getProperty('GITHUB_PAT');
+  if (!pat) { Logger.log('GITHUB_PAT saknas'); return; }
+  var owner = 'Lerumsboxen', repo = 'lerumsboxen-weekly-slides';
+  var apiRoot = 'https://api.github.com/repos/' + owner + '/' + repo + '/contents/';
+  var headers = { Authorization: 'Bearer ' + pat, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
+
+  function ghPut(path, content, msg) {
+    var url = apiRoot + path;
+    var sha = '';
+    try {
+      var r = UrlFetchApp.fetch(url, { method: 'get', headers: headers, muteHttpExceptions: true });
+      if (r.getResponseCode() === 200) sha = JSON.parse(r.getContentText()).sha;
+    } catch(e) {}
+    var body = { message: msg, content: Utilities.base64Encode(content, Utilities.Charset.UTF_8) };
+    if (sha) body.sha = sha;
+    var p = UrlFetchApp.fetch(url, { method: 'put', headers: headers, payload: JSON.stringify(body), muteHttpExceptions: true });
+    Logger.log(path + ': ' + p.getResponseCode());
+    Utilities.sleep(600);
+  }
+
+  // Pusha weeks.json
+  ghPut('weeks.json', JSON.stringify(weeksList), 'Uppdatera weeks.json');
+
+  // Generera och pusha HTML för varje vecka
+  weeksData.forEach(function(w, i) {
+    var html = buildHtml_(w.days, w.label, weeksList);
+    var slug = w.label.replace(/[^a-z0-9]/gi,'-').replace(/-+/g,'-').replace(/^-|-$/g,'').toLowerCase();
+    ghPut(slug + '.html', html, 'Generera ' + w.label);
+    if (i === 0) ghPut('index.html', html, 'Uppdatera index: ' + w.label);
+  });
+
+  Logger.log('Klart! ' + weeksData.length + ' veckor pushade till GitHub.');
+}
+
+// Pusha alla befintliga veckors HTML från Drive till GitHub (backfill)
+function backfillGitHub() {
+  var pat = PropertiesService.getScriptProperties().getProperty('GITHUB_PAT');
+  if (!pat) { Logger.log('GITHUB_PAT saknas'); return; }
+  var main = DriveApp.getFolderById(MAIN_FOLDER_ID);
+  var weeks = [];
+  var htmlByWeek = {};
+
+  // Samla alla HTML-filer från månadsundermappar
+  var folders = main.getFolders();
+  while (folders.hasNext()) {
+    var folder = folders.next();
+    var files = folder.getFilesByType('text/html');
+    while (files.hasNext()) {
+      var file = files.next();
+      var name = file.getName().replace(/\.html$/i, '');
+      if (/^V\.\s*\d+/i.test(name)) {
+        htmlByWeek[name] = file.getBlob().getDataAsString();
+        weeks.push(name);
+      }
+    }
+  }
+
+  // Sortera veckor fallande (senaste först)
+  weeks.sort(function(a, b) {
+    var na = parseInt(a.replace(/\D/g,'')), nb = parseInt(b.replace(/\D/g,''));
+    return nb - na;
+  });
+
+  if (!weeks.length) { Logger.log('Inga veckofiler hittades i Drive.'); return; }
+  Logger.log('Hittade ' + weeks.length + ' veckor: ' + weeks.join(', '));
+
+  var owner = 'Lerumsboxen', repo = 'lerumsboxen-weekly-slides';
+  var apiRoot = 'https://api.github.com/repos/' + owner + '/' + repo + '/contents/';
+  var headers = { Authorization: 'Bearer ' + pat, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
+
+  function ghPut(path, content, msg) {
+    var url = apiRoot + path;
+    var sha = '';
+    try {
+      var r = UrlFetchApp.fetch(url, { method: 'get', headers: headers, muteHttpExceptions: true });
+      if (r.getResponseCode() === 200) sha = JSON.parse(r.getContentText()).sha;
+    } catch(e) {}
+    var body = { message: msg, content: Utilities.base64Encode(content, Utilities.Charset.UTF_8) };
+    if (sha) body.sha = sha;
+    try {
+      var p = UrlFetchApp.fetch(url, { method: 'put', headers: headers, payload: JSON.stringify(body), muteHttpExceptions: true });
+      Logger.log(path + ': ' + p.getResponseCode());
+      Utilities.sleep(500);
+    } catch(e) { Logger.log(path + ' fel: ' + e); }
+  }
+
+  // Pusha varje vecka till sin egen fil
+  weeks.forEach(function(w) {
+    var slug = w.replace(/[^a-z0-9]/gi,'-').replace(/-+/g,'-').replace(/^-|-$/g,'').toLowerCase();
+    ghPut(slug + '.html', htmlByWeek[w], 'Backfill ' + w);
+  });
+
+  // Pusha index.html med senaste veckan
+  ghPut('index.html', htmlByWeek[weeks[0]], 'Backfill index: ' + weeks[0]);
+
+  // Pusha weeks.json
+  ghPut('weeks.json', JSON.stringify(weeks), 'Backfill weeks.json');
+
+  Logger.log('Backfill klar — ' + weeks.length + ' veckor pushade.');
+}
+
+// Tvinga omgenerering av HTML och pusha till GitHub oavsett om filen redan finns
+function forceUpdateSlides() {
+  var monday    = nextMonday_(new Date());
+  var isoMonday = Utilities.formatDate(monday, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  var weekLabel = 'V. ' + isoWeekNumber_(monday);
+  var thursday  = new Date(monday);
+  thursday.setDate(monday.getDate() + 3);
+  var destFolder = getOrCreateMonthFolder_(thursday);
+  var days = getWeekData_(isoMonday);
+  generateHtml_(days, weekLabel, destFolder);
+  Logger.log('forceUpdateSlides klar: ' + weekLabel);
+}
+
+function installWeeklyTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function(t) {
+    if (t.getHandlerFunction() === 'generateNextWeek') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('generateNextWeek')
+    .timeBased().onWeekDay(ScriptApp.WeekDay.THURSDAY).atHour(11).nearMinute(30).create();
+  Logger.log('Weekly trigger installed.');
+}
+
+// Veckoutlösaren genererar alltid båda formaten.
+function generateNextWeek() {
+  var monday    = nextMonday_(new Date());
+  var isoMonday = Utilities.formatDate(monday, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  var weekLabel = 'V. ' + isoWeekNumber_(monday);
+  var thursday  = new Date(monday);
+  thursday.setDate(monday.getDate() + 3);
+  var destFolder = getOrCreateMonthFolder_(thursday);
+  var days = getWeekData_(isoMonday);
+
+  if (!destFolder.getFilesByName(weekLabel + '.html').hasNext()) {
+    generateHtml_(days, weekLabel, destFolder);
+  } else {
+    Logger.log('HTML finns redan: ' + weekLabel);
+  }
+  if (!destFolder.getFilesByName(weekLabel).hasNext()) {
+    generateSlides_(days, weekLabel, destFolder);
+  } else {
+    Logger.log('Slides finns redan: ' + weekLabel);
+  }
+}
+
+// ============================================================================
+// HTML-GENERATOR
+// ============================================================================
+
+function generateHtml_(days, weekLabel, destFolder) {
+  var weeksList = getWeeksList_(weekLabel);
+  var html     = buildHtml_(days, weekLabel, weeksList);
+  var fileName = weekLabel + '.html';
+  var existed  = false;
+  var it = destFolder.getFilesByName(fileName);
+  if (it.hasNext()) { existed = true; it.next().setTrashed(true); }
+  var file = destFolder.createFile(fileName, html, 'text/html');
+  Logger.log('HTML klar: ' + file.getUrl());
+  pushToGitHub_(html, weekLabel, weeksList);
+  return {url: file.getUrl(), existed: existed};
+}
+
+// Hämtar befintlig veckolista från GitHub och lägger till aktuell vecka
+function getWeeksList_(weekLabel) {
+  var pat = PropertiesService.getScriptProperties().getProperty('GITHUB_PAT');
+  if (!pat) return [weekLabel];
+  var url = 'https://api.github.com/repos/Lerumsboxen/lerumsboxen-weekly-slides/contents/weeks.json';
+  var weeks = [];
+  try {
+    var r = UrlFetchApp.fetch(url, {
+      method: 'get',
+      headers: { Authorization: 'Bearer ' + pat, Accept: 'application/vnd.github+json' },
+      muteHttpExceptions: true
+    });
+    if (r.getResponseCode() === 200) {
+      var d = JSON.parse(r.getContentText());
+      weeks = JSON.parse(Utilities.newBlob(Utilities.base64Decode(d.content.replace(/\s/g,''))).getDataAsString());
+    }
+  } catch(e) {}
+  var idx = weeks.indexOf(weekLabel);
+  if (idx > -1) weeks.splice(idx, 1);
+  weeks.unshift(weekLabel);
+  if (weeks.length > 20) weeks = weeks.slice(0, 20);
+  return weeks;
+}
+
+function pushToGitHub_(html, weekLabel, weeksList) {
+  var pat = PropertiesService.getScriptProperties().getProperty('GITHUB_PAT');
+  if (!pat) { Logger.log('GITHUB_PAT saknas i skriptegenskaper — hoppar över GitHub-push'); return; }
+  var owner = 'Lerumsboxen';
+  var repo  = 'lerumsboxen-weekly-slides';
+  var apiRoot = 'https://api.github.com/repos/' + owner + '/' + repo + '/contents/';
+  var headers = { Authorization: 'Bearer ' + pat, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
+
+  // Slugga veckoetikett till filnamn: "V. 51" → "v-51"
+  var slug = weekLabel.replace(/[^a-z0-9]/gi, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+  var weekFile = slug + '.html';
+
+  // Hjälpfunktion: hämta SHA och pusha en fil
+  function ghPut(path, content, msg) {
+    var url = apiRoot + path;
+    var sha = '';
+    try {
+      var r = UrlFetchApp.fetch(url, { method: 'get', headers: headers, muteHttpExceptions: true });
+      if (r.getResponseCode() === 200) sha = JSON.parse(r.getContentText()).sha;
+    } catch (e) {}
+    var body = { message: msg, content: Utilities.base64Encode(content, Utilities.Charset.UTF_8) };
+    if (sha) body.sha = sha;
+    try {
+      var p = UrlFetchApp.fetch(url, { method: 'put', headers: headers, payload: JSON.stringify(body), muteHttpExceptions: true });
+      Logger.log('GitHub push ' + path + ': ' + p.getResponseCode() + (p.getResponseCode() < 300 ? ' — OK' : ' — ' + p.getContentText().substring(0, 120)));
+    } catch (e) { Logger.log('GitHub PUT fel ' + path + ': ' + e); }
+  }
+
+  // 1. Pusha index.html (senaste veckan)
+  ghPut('index.html', html, 'Uppdatera veckoschema: ' + weekLabel);
+
+  // 2. Pusha veckofil (t.ex. v-51.html)
+  ghPut(weekFile, html, 'Arkivera ' + weekLabel);
+
+  // 3. Pusha weeks.json (lista för referens — HTML har redan listan inbäddad)
+  if (weeksList && weeksList.length) {
+    ghPut('weeks.json', JSON.stringify(weeksList), 'Uppdatera weeks.json: ' + weekLabel);
+  }
+}
+
+function buildHtml_(days, weekLabel, weeksList) {
+  var slides = [];
+  days.forEach(function(day) {
+    if (day.warmup.length > 0 || day.strength.length > 0 || day.workout.length > 0) slides.push(buildMainSlideHtml_(day));
+    if (day.hyrox.length > 0)     slides.push(buildSpecSlideHtml_(day, day.hyrox,     'WOD',                   'Hyrox',       C.hyroxBg, C.hyroxAcc));
+    if (day.oly.length > 0)       slides.push(buildOlySlideHtml_(day));
+    if (day.endurance.length > 0) slides.push(buildSpecSlideHtml_(day, day.endurance, 'Endurance',             'Endurance',   C.endurBg, C.endurAcc));
+    if (day.club.length > 0)      slides.push(buildClubSlide_(day));
+  });
+  if (slides.length === 0) slides.push(emptySlide_());
+
+  var faviconHref = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%23111111' width='100' height='100'/%3E%3Ctext y='.9em' x='50' text-anchor='middle' font-size='82' fill='%23cc2200' font-family='Impact,sans-serif'%3ELB%3C/text%3E%3C/svg%3E";
+  return '<!doctype html><html lang="sv"><head>' +
+    '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>' + esc_(weekLabel) + ' — Lerumsboxen</title>' +
+    '<link rel="icon" type="image/svg+xml" href="' + faviconHref + '">' +
+    '<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700&display=swap" rel="stylesheet">' +
+    '<style>' + CSS_() + '</style></head><body>' +
+    '<div class="stage"><div class="slide-wrap">' + slides.join('') + '</div></div>' +
+    '<div class="nav">' +
+    '<button id="prev" onclick="go(-1)">&#8592;</button>' +
+    '<div class="dots" id="dots"></div>' +
+    '<button id="next" onclick="go(1)">&#8594;</button>' +
+    '<button class="fs-btn" onclick="toggleFs()" title="Helskärm (F)">&#x26F6;</button>' +
+    '<button id="edit-btn" onclick="toggleEdit()">Redigera</button>' +
+    '<select id="week-sel" title="Välj vecka" onchange="if(this.value)location.href=this.value" style="display:none"></select>' +
+    '</div>' +
+    '<div id="edit-tb">' +
+    '<b>Text</b>' +
+    '<button onmousedown="event.preventDefault()" onclick="adjFs(-1)" title="Minska">A−</button>' +
+    '<input id="fs-val" type="text" title="Ange storlek (px)" onmousedown="fsInputDown()" onkeydown="fsInputKey(event)" onblur="fsInputBlur()">' +
+    '<button onmousedown="event.preventDefault()" onclick="adjFs(1)" title="Öka">A+</button>' +
+    '<button id="tb-b" onmousedown="event.preventDefault()" onclick="fmtSel(\'bold\')" title="Fet"><b>B</b></button>' +
+    '<button id="tb-i" onmousedown="event.preventDefault()" onclick="fmtSel(\'italic\')" title="Kursiv"><i>I</i></button>' +
+    '<button id="tb-u" onmousedown="event.preventDefault()" onclick="fmtSel(\'underline\')" title="Understruken"><u>U</u></button>' +
+    '<div class="tb-sep"></div>' +
+    '<b>Box</b>' +
+    '<button onmousedown="event.preventDefault()" onclick="adjBox(-1)" title="Minska box">↕−</button>' +
+    '<button onmousedown="event.preventDefault()" onclick="adjBox(1)" title="Öka box">↕+</button>' +
+    '<div class="tb-sep"></div>' +
+    '<b>Kolumn</b>' +
+    '<button onclick="adjCol(-5)">←</button>' +
+    '<button onclick="adjCol(5)">→</button>' +
+    '<div class="tb-sep"></div>' +
+    '<button onclick="rstSlide()" style="color:#ff9966">↺ slide</button>' +
+    '<button onclick="rstAll()" style="color:#ff7777">↺ allt</button>' +
+    '</div>' +
+    '<script>var WKEY=' + JSON.stringify('lbwt-' + weekLabel) + ';var WEEKS_LIST=' + JSON.stringify(weeksList||[weekLabel]) + ';' + JS_() + '<\/script></body></html>';
+}
+
+function buildMainSlideHtml_(day) {
+  var dayStr  = dayLabel_(day.date);
+  var hasWarm = day.warmup && day.warmup.length > 0;
+  var hasStr  = day.strength.length > 0;
+  var hasWod  = day.workout.length > 0;
+
+  var parts = [];
+  if (hasWarm) parts.push('Warm-Up');
+  if (hasStr)  parts.push('Strength');
+  if (hasWod)  parts.push('WOD');
+  var label = dayStr + (parts.length > 0 ? ' — ' + parts.join(' & ') : '');
+  var inner = '<div class="day">' + esc_(dayStr) + '</div>';
+
+  var colCount = (hasWarm ? 1 : 0) + (hasStr ? 1 : 0) + (hasWod ? 1 : 0);
+  if (hasWarm && hasStr && hasWod) {
+    // Google Slides-layout: Warm-Up uppe vänster, Strength nere vänster, WOD hela höger
+    inner += '<div class="main3">' +
+      '<div class="left-col">' +
+        boxHtml_('Warm-Up', C.mainAcc, day.warmup) +
+        '<div class="drag-sep" title="Dra för att justera storlek"></div>' +
+        boxHtml_('Strength', C.mainAcc, day.strength) +
+      '</div>' +
+      boxHtml_('WOD', C.mainAcc, day.workout, true) +
+    '</div>';
+  } else if (colCount >= 2) {
+    inner += '<div class="cols">';
+    if (hasWarm) inner += boxHtml_('Warm-Up', C.mainAcc, day.warmup);
+    if (hasStr)  inner += boxHtml_('Strength', C.mainAcc, day.strength);
+    if (hasWod)  inner += boxHtml_('WOD', C.mainAcc, day.workout, true);
+    inner += '</div>';
+  } else if (colCount === 1) {
+    var lines = hasWarm ? day.warmup : (hasStr ? day.strength : day.workout);
+    var title = hasWarm ? 'Warm-Up' : (hasStr ? 'Strength' : 'WOD');
+    var isWod = !hasWarm && !hasStr;
+    if (isWod) {
+      var split = splitLines_(lines);
+      var hHtml = split.header.length > 0 ? '<div class="sec ed" style="color:' + C.mainAcc + '">' + esc_(split.header[0].text) + '</div>' : '';
+      var bHtml = split.body.length > 0 ? '<div class="txt ed">' + linesToHtml_(split.body) + '</div>' : '';
+      inner += '<div class="full">' + hHtml + bHtml + '</div>';
+    } else {
+      inner += '<div class="full"><div class="sec ed" style="color:' + C.mainAcc + '">' + title + '</div><div class="txt ed">' + linesToHtml_(lines) + '</div></div>';
+    }
+  }
+  inner += '<div class="logo">' + LOGO_IMG + '</div>';
+  return slideHtml_(C.mainBg, C.mainAcc, label, inner);
+}
+
+function buildSpecSlideHtml_(day, lines, secLabel, badgeText, bg, acc) {
+  var MAX_BODY = 13;
+  var split = splitLines_(lines);
+  if (split.body.length > MAX_BODY) {
+    var mid = findBodySplit_(split.body);
+    return specSlideHtml_(day, [lines[0]].concat(split.body.slice(0, mid)), badgeText, bg, acc) + '\n' +
+           specSlideHtml_(day, [lines[0]].concat(split.body.slice(mid)),    badgeText, bg, acc);
+  }
+  return specSlideHtml_(day, lines, badgeText, bg, acc);
+}
+
+function findBodySplit_(bodyLines) {
+  var mid = Math.ceil(bodyLines.length / 2);
+  for (var d = 0; d <= 4; d++) {
+    if (mid + d < bodyLines.length && bodyLines[mid + d].bold) return mid + d;
+    if (mid - d > 0  && bodyLines[mid - d].bold) return mid - d;
+  }
+  return mid;
+}
+
+function specSlideHtml_(day, lines, badgeText, bg, acc) {
+  var dayStr = dayLabel_(day.date);
+  var label  = dayStr + ' — ' + badgeText;
+  var split  = splitLines_(lines);
+  var hHtml  = split.header.map(function(l){
+    return '<div class="spec-hd ed" style="color:' + acc + '">' + esc_(l.text) + '</div>';
+  }).join('');
+  var bHtml  = split.body.length > 0 ? '<div class="spec-body ed">' + linesToHtml_(split.body) + '</div>' : '';
+  var inner  = '<div class="day">' + esc_(dayStr) + '</div>' +
+    '<div class="full-c">' + hHtml + bHtml + '</div>' +
+    '<div class="badge" style="color:' + acc + '">' + esc_(badgeText) + '</div>' +
+    '<div class="logo">' + LOGO_IMG + '</div>';
+  return '<div class="slide" data-label="' + esc_(label) + '" style="background:' + bg + '">' +
+    '<div class="bar-t" style="background:' + acc + '"></div>' +
+    '<div class="slide-body">' + inner + '</div>' +
+    '<div class="bar-b" style="background:' + acc + '"></div></div>';
+}
+
+function buildOlySlideHtml_(day) {
+  var dayStr = dayLabel_(day.date);
+  var label  = dayStr + ' — OLY';
+
+  // Dela vid sektionsgränsen närmast 60 % av raderna (ger ~A-C vänster, D-E höger)
+  var lines = day.oly;
+  var boldPositions = [];
+  for (var i = 0; i < lines.length; i++) {
+    if (lines[i].bold) boldPositions.push(i);
+  }
+  var splitIdx = -1;
+  if (boldPositions.length >= 2) {
+    var target = Math.round(lines.length * 0.6);
+    var best = Infinity;
+    for (var b = 1; b < boldPositions.length; b++) {
+      var dist = Math.abs(boldPositions[b] - target);
+      if (dist < best) { best = dist; splitIdx = boldPositions[b]; }
+    }
+  }
+
+  var bodyHtml;
+  if (splitIdx > 0) {
+    var left  = lines.slice(0, splitIdx);
+    var right = lines.slice(splitIdx);
+    bodyHtml = '<div class="oly-cols">' +
+      '<div class="oly-col ed spec-body">' + linesToHtml_(left)  + '</div>' +
+      '<div class="oly-sep" style="background:' + C.olyAcc + '"></div>' +
+      '<div class="oly-col ed spec-body">' + linesToHtml_(right) + '</div>' +
+      '</div>';
+  } else {
+    bodyHtml = '<div class="spec-body ed">' + linesToHtml_(lines) + '</div>';
+  }
+
+  var inner = '<div class="day">' + esc_(dayStr) + '</div>' +
+    '<div class="full-c">' + bodyHtml + '</div>' +
+    '<div class="badge" style="color:' + C.olyAcc + '">OLY</div>' +
+    '<div class="logo">' + LOGO_IMG + '</div>';
+  return '<div class="slide" data-label="' + esc_(label) + '" style="background:' + C.olyBg + '">' +
+    '<div class="bar-t" style="background:' + C.olyAcc + '"></div>' +
+    '<div class="slide-body">' + inner + '</div>' +
+    '<div class="bar-b" style="background:' + C.olyAcc + '"></div></div>';
+}
+
+function slideHtml_(bg, acc, label, inner) {
+  return '<div class="slide" data-label="' + esc_(label) + '" style="background:' + bg + '">' +
+    '<div class="bar-t" style="background:' + acc + '"></div>' +
+    '<div class="slide-body">' + inner + '</div>' +
+    '<div class="bar-b" style="background:' + acc + '"></div></div>';
+}
+
+function boxHtml_(title, acc, lines, doSplit) {
+  var inner = '<div class="sec ed" style="color:' + acc + '">' + title + '</div>';
+  if (doSplit) {
+    var split = splitLines_(lines);
+    var content = '';
+    if (split.header.length > 0) content += '<div class="box-hd ed">' + esc_(split.header[0].text) + '</div>';
+    if (split.body.length > 0)   content += '<div class="txt ed">' + linesToHtml_(split.body) + '</div>';
+    if (content) inner += '<div class="box-content">' + content + '</div>';
+  } else {
+    inner += '<div class="txt ed">' + linesToHtml_(lines) + '</div>';
+  }
+  return '<div class="box">' + inner + '</div>';
+}
+
+function emptySlide_() {
+  return slideHtml_(C.mainBg, C.mainAcc, 'Inga pass', '<div class="day">Inga pass denna veckan</div>');
+}
+
+function buildClubSlide_(day) {
+  var lines  = day.club;
+  var dayStr = dayLabel_(day.date);
+  var label  = dayStr + ' — Club Series Simulation';
+  var split  = splitLines_(lines);
+  var hHtml  = split.header.length > 0
+    ? '<div class="spec-hd ed" style="color:' + C.clubAcc + '">' + esc_(split.header[0].text) + '</div>'
+    : '';
+
+  var sections = [], cur = [];
+  split.body.forEach(function(l) {
+    if (l.bold && cur.length > 0) { sections.push(cur); cur = []; }
+    cur.push(l);
+  });
+  if (cur.length > 0) sections.push(cur);
+
+  // Anpassa fontstorlek så att allt ryms på en slide
+  var n = split.body.length;
+  var fs = n > 20 ? '1.5vw' : n > 13 ? '1.9vw' : '2.6vw';
+
+  var bodyHtml;
+  if (sections.length <= 1) {
+    var bodyLines = split.body;
+    bodyHtml = bodyLines.length > 0
+      ? '<div class="spec-body ed" style="font-size:' + fs + '">' + linesToHtml_(bodyLines) + '</div>'
+      : '';
+  } else {
+    var totalLines = sections.reduce(function(s, sec) { return s + sec.length; }, 0);
+    var halfLines  = Math.ceil(totalLines / 2);
+    var counted = 0, mid = 1;
+    for (var si = 0; si < sections.length - 1; si++) {
+      counted += sections[si].length;
+      if (counted >= halfLines) { mid = si + 1; break; }
+      mid = si + 1;
+    }
+    var leftLines = [], rightLines = [];
+    sections.slice(0, mid).forEach(function(s) { leftLines  = leftLines.concat(s); });
+    sections.slice(mid).forEach(function(s)     { rightLines = rightLines.concat(s); });
+    bodyHtml = '<div class="club-cols">' +
+      '<div class="club-body ed" style="font-size:' + fs + '">' + linesToHtml_(leftLines)  + '</div>' +
+      '<div class="club-body ed" style="font-size:' + fs + '">' + linesToHtml_(rightLines) + '</div>' +
+      '</div>';
+  }
+
+  var inner = '<div class="day">' + esc_(dayStr) + '</div>' +
+    '<div class="full-c">' + hHtml + bodyHtml + '</div>' +
+    '<div class="badge" style="color:' + C.clubAcc + '">Club Series Simulation</div>' +
+    '<div class="logo">' + LOGO_IMG + '</div>';
+  return '<div class="slide" data-label="' + esc_(label) + '" style="background:' + C.clubBg + '">' +
+    '<div class="bar-t" style="background:' + C.clubAcc + '"></div>' +
+    '<div class="slide-body">' + inner + '</div>' +
+    '<div class="bar-b" style="background:' + C.clubAcc + '"></div></div>';
+}
+
+function splitLines_(lines) {
+  if (lines.length > 0) {
+    return {header: [lines[0]], body: lines.slice(1)};
+  }
+  return {header: [], body: lines};
+}
+
+function linesToHtml_(lines) {
+  return lines.map(function(l) {
+    var t = esc_(l.text);
+    if (/^Re-Do\b/i.test(l.text)) return '<i>' + t + '</i>';
+    if (l.bold && l.italic) return '<b><i>' + t + '</i></b>';
+    if (l.bold)   return '<b>' + t + '</b>';
+    if (l.italic) return '<i>' + t + '</i>';
+    return t;
+  }).join('<br>');
+}
+
+function esc_(s) {
+  return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function CSS_() {
+  return [
+    '*{box-sizing:border-box;margin:0;padding:0}',
+    'html,body{height:100%;background:#161616;color:#fff;font-family:"Barlow Condensed",Impact,Arial Narrow,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;user-select:none}',
+    '.stage{width:min(98vw,calc(96vh * 16/9))}',
+    '.slide-wrap{width:100%;aspect-ratio:16/9;position:relative;border-radius:4px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.7)}',
+    '.slide{position:absolute;inset:0;display:none;flex-direction:column}',
+    '.slide.active{display:flex}',
+    '.bar-t{height:1.1%;min-height:4px;width:100%;flex-shrink:0}',
+    '.bar-b{height:3.3%;min-height:10px;width:100%;margin-top:auto}',
+    '.slide-body{flex:1;padding:4% 5% 2%;display:flex;flex-direction:column;gap:3%;position:relative;overflow:hidden}',
+    '.day{font-size:1.3vw;font-weight:400;color:rgba(255,255,255,.55);text-transform:uppercase;letter-spacing:.12em}',
+    '.sec{font-size:2.3vw;font-weight:700;text-transform:uppercase;letter-spacing:.04em;line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.txt{font-size:1.85vw;font-weight:400;color:rgba(255,255,255,.88);line-height:1.55}',
+    '.txt b{font-weight:700;color:#fff}',
+    '.box-hd{font-size:2.0vw;font-weight:700;color:#fff;line-height:1.2;text-transform:uppercase;letter-spacing:.03em}',
+    '.box-content{display:flex;flex-direction:column;min-height:0;overflow:hidden}',
+    '.spec-hd{font-size:clamp(1.8rem,5.5vw,5.5rem);font-weight:700;text-transform:uppercase;letter-spacing:.04em;line-height:1.1;white-space:pre-wrap;flex-shrink:0}' +
+    '.spec-body{font-size:clamp(1.25rem,3.5vw,3.5rem);font-weight:400;color:rgba(255,255,255,.88);line-height:1.5}' +
+    '.spec-body b{font-weight:700;color:#fff}' +
+    '.spec-body i{font-style:italic}' +
+    '.txt i{font-style:italic}' +
+    '.cols{display:grid;grid-template-columns:1fr 1fr;gap:3%;flex:1;min-height:0}',
+    '.club-cols{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr;gap:5%;width:100%;flex:1;min-height:0;overflow:hidden}',
+    '.club-body{font-size:clamp(1rem,2.6vw,2.6rem);font-weight:400;color:rgba(255,255,255,.88);line-height:1.45;overflow:hidden;min-height:0}',
+    '.club-body b{font-weight:700;color:#fff}',
+    '.club-body i{font-style:italic}',
+    '.main3{display:grid;grid-template-columns:1fr 1fr;gap:2%;flex:1;min-height:0}',
+    '.left-col{display:flex;flex-direction:column;gap:2%;min-height:0;overflow:hidden}',
+    '.box{background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09);border-radius:3px;padding:4% 5%;display:flex;flex-direction:column;gap:6%;overflow:hidden}',
+    '.full{flex:1;display:flex;flex-direction:column;gap:4%;min-height:0;overflow:hidden}',
+    '.full-c{flex:1;display:flex;flex-direction:column;gap:4%;min-height:0;overflow:hidden;align-items:center;text-align:center}',
+    '.oly-cols{display:flex;flex-direction:row;width:100%;flex:1;min-height:0;gap:0;align-items:stretch}',
+    '.oly-col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 3%}',
+    '.oly-sep{width:2px;opacity:.35;align-self:stretch;flex-shrink:0}',
+    '.badge{position:absolute;top:10%;right:4%;font-size:clamp(.5rem,1.6vw,.9rem);font-weight:700;letter-spacing:.14em;text-transform:uppercase;padding:1.5% 2.5%;border:1.5px solid currentColor;border-radius:2px;line-height:1;opacity:.75}',
+    '.logo{position:absolute;bottom:3%;right:5%}',
+    '.logo-img{display:block;height:clamp(28px,5%,52px);width:auto;mix-blend-mode:lighten;opacity:.7}',
+    '.nav{display:flex;align-items:center;gap:10px}',
+    '.nav button{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.13);color:rgba(255,255,255,.75);padding:7px 16px;border-radius:4px;cursor:pointer;font-family:inherit;font-size:.95rem;font-weight:700;transition:background .12s}',
+    '.nav button:hover{background:rgba(255,255,255,.14);color:#fff}',
+    '.nav button:disabled{opacity:.25;cursor:default}',
+    '#week-sel{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.13);color:rgba(255,255,255,.85);padding:7px 10px;border-radius:4px;cursor:pointer;font-family:inherit;font-size:.9rem;font-weight:600}',
+    '#week-sel option{background:#222;color:#fff}',
+    '.fs-btn{padding:7px 12px!important}',
+    '.dots{display:flex;gap:7px;align-items:center}',
+    '.hide-cursor,.hide-cursor *{cursor:none!important}',
+    '.dot{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.18);cursor:pointer;transition:background .15s,transform .15s}',
+    '.dot.active{background:rgba(255,255,255,.8);transform:scale(1.3)}',
+    '.lbl{font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.3);min-height:1em}',
+    /* CSS-helskärm: fungerar även i Google Drive och iframes */
+    'body.fs-mode{padding:0;gap:0;background:#000}',
+    'body.fs-mode .stage{position:fixed;inset:0;width:100vw;height:100vh;display:flex;align-items:center;justify-content:center;z-index:9999}',
+    'body.fs-mode .slide-wrap{width:min(100vw,calc(100vh * 16/9));height:min(100vh,calc(100vw * 9/16));aspect-ratio:unset;border-radius:0;box-shadow:none}',
+    'body.fs-mode .nav{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:10000;background:rgba(0,0,0,.55);padding:6px 14px;border-radius:30px;backdrop-filter:blur(6px)}',
+    'body.fs-mode .lbl{position:fixed;bottom:60px;left:50%;transform:translateX(-50%);z-index:10000;white-space:nowrap}',
+    /* Edit mode */
+    '#edit-btn{color:#ffc864!important}',
+    '#edit-tb{position:fixed;bottom:60px;left:50%;transform:translateX(-50%);display:none;align-items:center;gap:7px;background:rgba(8,8,14,.95);border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:9px 16px;z-index:400;font-family:inherit;white-space:nowrap;pointer-events:all}',
+    '#edit-tb b{font-size:.68rem;text-transform:uppercase;letter-spacing:.09em;color:rgba(255,255,255,.4);margin:0 2px 0 8px}',
+    '#edit-tb b:first-child{margin-left:0}',
+    '#edit-tb button{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);color:#fff;padding:5px 11px;border-radius:4px;cursor:pointer;font-family:inherit;font-size:.85rem}',
+    '#edit-tb button:hover:not(:disabled){background:rgba(255,255,255,.22)}',
+    '#edit-tb button:disabled{opacity:.22;cursor:default}',
+    '#fs-val{font-size:.78rem;width:4em;text-align:center;color:rgba(255,255,255,.85);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);border-radius:3px;padding:2px 4px;font-family:inherit;outline:none}',
+    '.tb-sep{width:1px;height:20px;background:rgba(255,255,255,.18);margin:0 2px;flex-shrink:0}',
+    '.left-col>.box{flex:1 1 0;min-height:0}',
+    '.drag-sep{display:none;flex:0 0 6px;border-radius:3px;cursor:ns-resize;background:rgba(255,200,80,.18);transition:background .15s;user-select:none}',
+    '.drag-sep:hover,.drag-sep.dragging{background:rgba(255,200,80,.55)!important}',
+    '.edit-mode .drag-sep{display:block}',
+    '.edit-mode [contenteditable="true"]{cursor:text}',
+    '.edit-mode [contenteditable="true"]:hover{outline:1px dashed rgba(255,255,255,.25);outline-offset:3px;border-radius:2px}',
+    '.edit-mode [contenteditable="true"]:focus{outline:2px solid rgba(255,200,80,.85)!important;outline-offset:3px;border-radius:2px}',
+    '.edit-mode .box{cursor:pointer}',
+    '.edit-mode .box.esel{box-shadow:inset 0 0 0 2px rgba(255,200,80,.55);border-radius:4px}'
+  ].join('');
+}
+
+function JS_() {
+  return [
+    // --- Slide navigation ---
+    'var cur=0,slides=document.querySelectorAll(".slide"),dotsEl=document.getElementById("dots");',
+    'slides.forEach(function(_,i){var d=document.createElement("div");d.className="dot"+(i===0?" active":"");d.onclick=function(){set(i);};dotsEl.appendChild(d);});',
+    'function set(n){if(editMode){saveSlide();selEl=null;selBox=null;document.querySelectorAll(".box.esel").forEach(function(b){b.classList.remove("esel");});}slides[cur].classList.remove("active");dotsEl.children[cur].classList.remove("active");cur=n;slides[cur].classList.add("active");dotsEl.children[cur].classList.add("active");document.getElementById("prev").disabled=cur===0;document.getElementById("next").disabled=cur===slides.length-1;if(editMode)updateTb();}',
+    'function go(d){if(d<0&&cur>0)set(cur-1);if(d>0&&cur<slides.length-1)set(cur+1);}',
+    'function toggleFs(){document.body.classList.toggle("fs-mode");try{if(document.body.classList.contains("fs-mode")){(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen||function(){}).call(document.documentElement);}else{(document.exitFullscreen||document.webkitExitFullscreen||function(){}).call(document);}}catch(e){}}',
+    'document.addEventListener("keydown",function(e){if(editMode&&(e.key==="ArrowRight"||e.key==="ArrowLeft")){if(!document.activeElement||!document.activeElement.classList.contains("ed")){if(e.key==="ArrowRight")go(1);if(e.key==="ArrowLeft")go(-1);}return;}if(e.key==="ArrowRight")go(1);if(e.key==="ArrowLeft")go(-1);if(e.key==="f"||e.key==="F")toggleFs();resetHide();});',
+    // --- Auto-hide nav ---
+    'var hideTimer;',
+    'var navEl=document.querySelector(".nav"),lblEl=document.getElementById("lbl");',
+    'function showNav(){navEl.style.opacity="1";if(lblEl)lblEl.style.opacity="1";document.body.classList.remove("hide-cursor");}',
+    'function hideNav(){if(editMode)return;navEl.style.opacity="0";if(lblEl)lblEl.style.opacity="0";document.body.classList.add("hide-cursor");}',
+    'function resetHide(){showNav();clearTimeout(hideTimer);hideTimer=setTimeout(hideNav,2500);}',
+    'navEl.style.transition="opacity .4s";if(lblEl)lblEl.style.transition="opacity .4s";',
+    'document.addEventListener("mousemove",resetHide);',
+    'document.addEventListener("click",resetHide);',
+    // --- Edit mode ---
+    'var editMode=false,selEl=null,selBox=null,lastSelEl=null;',
+    'function fsInputDown(){lastSelEl=selEl;}',
+    'function fsInputKey(e){if(e.key!=="Enter")return;e.preventDefault();var t=lastSelEl||selEl;if(t){var v=parseInt(document.getElementById("fs-val").value);if(v>0&&v<500)t.style.fontSize=v+"px";}document.getElementById("fs-val").blur();updateTb();}',
+    'function fsInputBlur(){var t=lastSelEl||selEl;if(t){var v=parseInt(document.getElementById("fs-val").value);if(v>0&&v<500){t.style.fontSize=v+"px";updateTb();}}}',
+    'var EDSEL=".txt,.sec,.box-hd,.spec-body,.spec-hd,.club-body";',
+    'var ED={};try{ED=JSON.parse(localStorage.getItem(WKEY)||"{}");}catch(e){}',
+    // Apply all saved edits on load
+    'function applyEdits(){',
+    '  Object.keys(ED).forEach(function(k){',
+    '    var e=ED[k];',
+    '    for(var i=0;i<slides.length;i++){',
+    '      if(slides[i].getAttribute("data-label")===k){',
+    '        applySlideEdits(slides[i],e);break;',
+    '      }',
+    '    }',
+    '  });',
+    '}',
+    'function applySlideEdits(sl,e){',
+    '  if(!e)return;',
+    '  if(e.colPct!=null){var m=sl.querySelector(".main3");if(m)m.style.gridTemplateColumns=e.colPct+"% "+(100-e.colPct)+"%";}',
+    '  if(e.wug!=null){',
+    '    var lc=sl.querySelector(".left-col");',
+    '    if(lc){var bs=lc.querySelectorAll(".box");if(bs[0])bs[0].style.flex=e.wug+" 1 0";if(bs[1])bs[1].style.flex=(2-e.wug)+" 1 0";}',
+    '  }',
+    '  if(e.els){',
+    '    var eds=sl.querySelectorAll(EDSEL);',
+    '    Object.keys(e.els).forEach(function(i){if(eds[i]){if(e.els[i].h!=null)eds[i].innerHTML=e.els[i].h;if(e.els[i].f)eds[i].style.fontSize=e.els[i].f;}});',
+    '  }',
+    '}',
+    // Save current slide
+    'function saveSlide(){',
+    '  var sl=slides[cur];',
+    '  var k=sl.getAttribute("data-label")||String(cur);',
+    '  var e={};',
+    '  var m=sl.querySelector(".main3");',
+    '  if(m&&m.style.gridTemplateColumns){var pct=parseFloat(m.style.gridTemplateColumns);if(!isNaN(pct))e.colPct=Math.round(pct);}',
+    '  var lc=sl.querySelector(".left-col");',
+    '  if(lc){var bs=lc.querySelectorAll(".box");if(bs[0]&&bs[0].style.flex){e.wug=+(parseFloat(bs[0].style.flex)||1).toFixed(2);}}',
+    '  var eds=sl.querySelectorAll(EDSEL),elsMap={};',
+    '  eds.forEach(function(el,i){var orig=el.getAttribute("data-orig");if(el.innerHTML!==orig||el.style.fontSize){elsMap[i]={h:el.innerHTML,f:el.style.fontSize||""};}});',
+    '  if(Object.keys(elsMap).length)e.els=elsMap;',
+    '  if(Object.keys(e).length)ED[k]=e;else delete ED[k];',
+    '  try{localStorage.setItem(WKEY,JSON.stringify(ED));}catch(err){}',
+    '}',
+    // selectionchange → spårar vilket element som är aktivt utan att bero på klickhändelsekedjan
+    'document.addEventListener("selectionchange",function(){',
+    '  if(!editMode)return;',
+    '  var s=window.getSelection();',
+    '  var node=s&&s.anchorNode?s.anchorNode:null;',
+    '  var el=node?(node.nodeType===1?node:node.parentElement):null;',
+    '  while(el&&!el.matches(EDSEL))el=el.parentElement;',
+    '  selEl=el||null;',
+    '  var b=el?el.closest(".box"):null;',
+    '  document.querySelectorAll(".box.esel").forEach(function(x){x.classList.remove("esel");});',
+    '  selBox=b||null;',
+    '  if(b)b.classList.add("esel");',
+    '  updateTb();',
+    '});',
+    // Toggle edit mode
+    'function toggleEdit(){',
+    '  editMode=!editMode;',
+    '  document.body.classList.toggle("edit-mode",editMode);',
+    '  document.getElementById("edit-btn").textContent=editMode?"Klar":"Redigera";',
+    '  document.getElementById("edit-tb").style.display=editMode?"flex":"none";',
+    '  document.querySelectorAll(EDSEL).forEach(function(el){el.contentEditable=editMode?"true":"false";});',
+    '  if(!editMode){if(document.activeElement)document.activeElement.blur();saveSlide();selEl=null;selBox=null;document.querySelectorAll(".box.esel").forEach(function(b){b.classList.remove("esel");});showNav();}',
+    '  updateTb();',
+    '}',
+    // Font size
+    'function adjFs(d){if(!selEl)return;var fs=parseFloat(window.getComputedStyle(selEl).fontSize);selEl.style.fontSize=(fs+d*0.5)+"px";updateTb();}',
+    'function fmtSel(cmd){document.execCommand(cmd);updateTb();}',
+    // Box height (flex-grow in left-col) — no selection needed, adjusts warmup/strength ratio
+    'function adjBox(d){',
+    '  var lc=slides[cur].querySelector(".left-col");',
+    '  if(!lc)return;',
+    '  var bs=lc.querySelectorAll(".box");if(bs.length<2)return;',
+    '  var g=parseFloat(bs[0].style.flex)||1;',
+    '  g=Math.max(0.3,Math.min(1.7,+(g+d*0.25).toFixed(2)));',
+    '  bs[0].style.flex=g+" 1 0";',
+    '  bs[1].style.flex=(2-g)+" 1 0";',
+    '}',
+    // Column split
+    'function adjCol(d){var m=slides[cur].querySelector(".main3");if(!m)return;var pct=m.style.gridTemplateColumns?parseFloat(m.style.gridTemplateColumns):50;pct=Math.max(25,Math.min(75,pct+d));m.style.gridTemplateColumns=pct+"% "+(100-pct)+"%";}',
+    // Reset
+    'function rstSlide(){var k=slides[cur].getAttribute("data-label")||String(cur);delete ED[k];try{localStorage.setItem(WKEY,JSON.stringify(ED));}catch(e){}location.reload();}',
+    'function rstAll(){try{localStorage.removeItem(WKEY);}catch(e){}location.reload();}',
+    // Update toolbar state
+    'function updateTb(){',
+    '  var fsv=document.getElementById("fs-val");',
+    '  if(document.activeElement!==fsv)fsv.value=selEl?Math.round(parseFloat(window.getComputedStyle(selEl).fontSize)):"";',
+    '  var hasBox=!!slides[cur].querySelector(".left-col");',
+    '  var hasCol=!!slides[cur].querySelector(".main3");',
+    '  var tb=document.getElementById("edit-tb");',
+    '  tb.querySelector(\'[onclick="adjFs(-1)"]\').disabled=!selEl;',
+    '  tb.querySelector(\'[onclick="adjFs(1)"]\').disabled=!selEl;',
+    '  var tbB=document.getElementById("tb-b"),tbI=document.getElementById("tb-i"),tbU=document.getElementById("tb-u");',
+    '  if(tbB)tbB.disabled=!selEl;if(tbI)tbI.disabled=!selEl;if(tbU)tbU.disabled=!selEl;',
+    '  if(selEl){if(tbB)tbB.style.background=document.queryCommandState("bold")?"rgba(255,200,80,.35)":"";if(tbI)tbI.style.background=document.queryCommandState("italic")?"rgba(255,200,80,.35)":"";if(tbU)tbU.style.background=document.queryCommandState("underline")?"rgba(255,200,80,.35)":"";}',
+    '  tb.querySelector(\'[onclick="adjBox(-1)"]\').disabled=!hasBox;',
+    '  tb.querySelector(\'[onclick="adjBox(1)"]\').disabled=!hasBox;',
+    '  tb.querySelector(\'[onclick="adjCol(-5)"]\').disabled=!hasCol;',
+    '  tb.querySelector(\'[onclick="adjCol(5)"]\').disabled=!hasCol;',
+    '}',
+    // Store original content for change detection
+    'document.querySelectorAll(EDSEL).forEach(function(el){el.setAttribute("data-orig",el.innerHTML);});',
+    // Week selector — WEEKS_LIST är inbäddad direkt i HTML:en, ingen fetch behövs
+    '(function(){',
+    '  var sel=document.getElementById("week-sel");',
+    '  if(!sel||!window.WEEKS_LIST||!WEEKS_LIST.length)return;',
+    '  var slug=location.pathname.replace(/\\/$/,"").split("/").pop().replace(/\\.html$/,"");',
+    '  WEEKS_LIST.forEach(function(w){',
+    '    var opt=document.createElement("option");',
+    '    var s=w.replace(/[^a-z0-9]/gi,"-").replace(/-+/g,"-").replace(/^-|-$/g,"").toLowerCase();',
+    '    opt.value=s+".html";',
+    '    opt.textContent=w;',
+    '    if(s===slug||slug===""||slug==="index")opt.selected=true;',
+    '    sel.appendChild(opt);',
+    '  });',
+    '  if(sel.options.length)sel.style.display="";',
+    '})();',
+    // Drag separator between Warm-Up / Strength
+    'document.querySelectorAll(".drag-sep").forEach(function(sep){',
+    '  sep.addEventListener("mousedown",function(ev){',
+    '    if(!editMode)return;',
+    '    ev.preventDefault();ev.stopPropagation();',
+    '    var lc=sep.closest(".left-col");',
+    '    var bs=lc?lc.querySelectorAll(".box"):[];',
+    '    if(bs.length<2)return;',
+    '    sep.classList.add("dragging");',
+    '    var startY=ev.clientY;',
+    '    var startG=parseFloat(bs[0].style.flex)||1;',
+    '    var lcH=lc.offsetHeight;',
+    '    function onMove(e){',
+    '      var g=+(Math.max(0.25,Math.min(1.75,startG+(e.clientY-startY)/lcH*2)).toFixed(2));',
+    '      bs[0].style.flex=g+" 1 0";',
+    '      bs[1].style.flex=(2-g)+" 1 0";',
+    '    }',
+    '    function onUp(){',
+    '      sep.classList.remove("dragging");',
+    '      document.removeEventListener("mousemove",onMove);',
+    '      document.removeEventListener("mouseup",onUp);',
+    '    }',
+    '    document.addEventListener("mousemove",onMove);',
+    '    document.addEventListener("mouseup",onUp);',
+    '  });',
+    '});',
+    // Init
+    'applyEdits();',
+    'resetHide();',
+    'set(0);'
+  ].join('\n');
+}
+
+// ============================================================================
+// GOOGLE SLIDES-GENERATOR
+// ============================================================================
+
+function generateSlides_(days, weekLabel, destFolder) {
+  var finalLabel = weekLabel;
+  var counter = 2;
+  while (destFolder.getFilesByName(finalLabel).hasNext()) {
+    finalLabel = weekLabel + ' (' + counter + ')';
+    counter++;
+  }
+
+  var srcFile = DriveApp.getFileById(TEMPLATE_PRES_ID);
+  var newFile = srcFile.makeCopy(finalLabel, destFolder);
+  var pres    = SlidesApp.openById(newFile.getId());
+  var sw = pres.getPageWidth();
+  var sh = pres.getPageHeight();
+
+  var orig            = pres.getSlides();
+  var mainTemplate    = orig[0];
+  var hyroxTemplate   = orig[9];
+  var genericTemplate = orig[3];
+  var newSlides       = [];
+
+  days.forEach(function(day) {
+    if (day.strength.length > 0 || day.workout.length > 0) {
+      var ms = buildMainSlide_(mainTemplate, day, false);
+      addAccentStripe_(ms, C.mainAcc, sw, sh);
+      newSlides.push(ms);
+    }
+    if (day.hyrox.length > 0) {
+      var hs = buildHyroxSlide_(hyroxTemplate, day);
+      hs.getBackground().setSolidFill(C.hyroxBg);
+      addAccentStripe_(hs, C.hyroxAcc, sw, sh);
+      newSlides.push(hs);
+    }
+    if (day.oly.length > 0) {
+      var os = buildGenericSlide_(genericTemplate, day, day.oly, 'OLY', null);
+      os.getBackground().setSolidFill(C.olyBg);
+      addAccentStripe_(os, C.olyAcc, sw, sh);
+      newSlides.push(os);
+    }
+    if (day.endurance.length > 0) {
+      var es = buildGenericSlide_(genericTemplate, day, day.endurance, 'Endurance',
+        {left:11.03, top:0, width:2.31, height:0.53, size:28});
+      es.getBackground().setSolidFill(C.endurBg);
+      addAccentStripe_(es, C.endurAcc, sw, sh);
+      newSlides.push(es);
+    }
+    if (day.club.length > 0) {
+      var cs = buildGenericSlide_(genericTemplate, day, day.club, 'Club Series Simulation',
+        {left:9.74, top:0, width:3.73, height:0.44, size:22});
+      cs.getBackground().setSolidFill(C.clubBg);
+      addAccentStripe_(cs, C.clubAcc, sw, sh);
+      newSlides.push(cs);
+    }
+  });
+
+  newSlides.forEach(function(s) { s.move(pres.getSlides().length - 1); });
+  orig.forEach(function(s) { s.remove(); });
+
+  setAutofitAll_(pres.getId());
+
+  var existed = finalLabel !== weekLabel;
+  Logger.log('Slides klar: ' + newFile.getUrl());
+  return {url: newFile.getUrl(), existed: existed};
+}
+
+function addAccentStripe_(slide, color, sw, sh) {
+  var bot = slide.insertShape(SlidesApp.ShapeType.RECTANGLE, 0, sh - 18, sw, 18);
+  bot.getFill().setSolidFill(color);
+  bot.getBorder().setTransparent();
+  var top = slide.insertShape(SlidesApp.ShapeType.RECTANGLE, 0, 0, sw, 6);
+  top.getFill().setSolidFill(color);
+  top.getBorder().setTransparent();
+}
+
+function buildMainSlide_(template, day, strengthIsWarmup) {
+  var slide  = template.duplicate();
+  slide.getBackground().setSolidFill(C.mainBg);
+  var shapes      = slide.getShapes();
+  var dayHeader   = shapes[0];
+  var wodBox      = shapes[2];
+  var strengthBox = shapes[3];
+  var warmupBox   = shapes[4];
+
+  setText_(dayHeader, [{text:dayLabel_(day.date), bold:true, size:24, color:WHITE}]);
+
+  var haveWarmup   = day.warmup && day.warmup.length > 0;
+  var haveStrength = day.strength.length > 0;
+
+  if (haveWarmup) {
+    setBoxLines_(warmupBox, buildLines_('Warm-Up', day.warmup, 28, 26, GREY, GREY, false));
+    strengthBox.remove();
+    resizeBox_(warmupBox, 0.27, 0.47, 5.42, 3.6);
+    resizeBox_(wodBox, 5.69, 0.46, 7.53, 3.6);
+  } else if (haveStrength) {
+    setBoxLines_(strengthBox, buildLines_('Strength', day.strength, 32, 28, WHITE, ORANGE, true));
+    warmupBox.remove();
+  } else {
+    strengthBox.remove();
+    warmupBox.remove();
+    resizeBox_(wodBox, 0.27, 0.46, 12.79, 6.7);
+  }
+
+  if (day.workout.length > 0) {
+    setBoxLines_(wodBox, buildLines_('WOD', day.workout, 32, 28, WHITE, ORANGE, true));
+  }
+  return slide;
+}
+
+function buildHyroxSlide_(template, day) {
+  var slide  = template.duplicate();
+  var shapes = slide.getShapes();
+  setText_(shapes[0], [{text:dayLabel_(day.date), bold:true, size:24, color:WHITE}]);
+  setBoxLines_(shapes[2], buildLines_('WOD', day.hyrox, 27, 27, WHITE, WHITE, false));
+  return slide;
+}
+
+function buildGenericSlide_(template, day, content, badgeText, badgeGeom) {
+  var slide  = template.duplicate();
+  var shapes = slide.getShapes();
+  setText_(shapes[1], [{text:dayLabel_(day.date), bold:true, size:24, color:WHITE}]);
+  setBoxLines_(shapes[0], buildLines_(null, content, 28, 28, WHITE, WHITE, false));
+  var badgeSize = (badgeGeom && badgeGeom.size) || 30;
+  setText_(shapes[3], [{text:badgeText, bold:true, size:badgeSize, color:WHITE}]);
+  if (badgeGeom) resizeBox_(shapes[3], badgeGeom.left, badgeGeom.top, badgeGeom.width, badgeGeom.height);
+  return slide;
+}
+
+// Kräver Google Slides API som Advanced Service
+function setAutofitAll_(presentationId) {
+  try {
+    var pres     = Slides.Presentations.get(presentationId);
+    var requests = [];
+    (pres.slides || []).forEach(function(slide) {
+      (slide.pageElements || []).forEach(function(el) {
+        if (!el.shape) return;
+        requests.push({updateShapeProperties:{
+          objectId: el.objectId,
+          shapeProperties:{autofit:{autofitType:'SHAPE_AUTOFIT'}},
+          fields:'autofit.autofitType'
+        }});
+      });
+    });
+    if (requests.length === 0) return;
+    for (var i = 0; i < requests.length; i += 500) {
+      Slides.Presentations.batchUpdate({requests:requests.slice(i,i+500)}, presentationId);
+    }
+  } catch(e) {
+    Logger.log('Autofit misslyckades: ' + e.message);
+  }
+}
+
+function buildLines_(label, lines, labelSize, bodySize, plainColor, boldColor, useBoldColor) {
+  var out = [];
+  if (label) out.push({text:label, bold:true, size:labelSize, color:plainColor});
+  lines.forEach(function(l) {
+    out.push({text:l.text, bold:!!l.bold, size:bodySize, color:(useBoldColor&&l.bold)?boldColor:plainColor});
+  });
+  return out;
+}
+
+function setBoxLines_(shape, lines) { setText_(shape, lines); }
+
+function setText_(shape, lines) {
+  var tr = shape.getText();
+  tr.setText(lines.map(function(l){return l.text;}).join('\n'));
+  var paras = tr.getParagraphs();
+  for (var i = 0; i < paras.length && i < lines.length; i++) {
+    var style = paras[i].getRange().getTextStyle();
+    style.setFontFamily('Arial').setFontSize(lines[i].size)
+      .setBold(!!lines[i].bold).setForegroundColor(lines[i].color);
+  }
+}
+
+function resizeBox_(shape, leftIn, topIn, widthIn, heightIn) {
+  var PT = 72;
+  shape.setLeft(leftIn*PT).setTop(topIn*PT).setWidth(widthIn*PT).setHeight(heightIn*PT);
+}
+
+// ============================================================================
+// GEMENSAMMA HJÄLPFUNKTIONER
+// ============================================================================
+
+function dayLabel_(date) {
+  return SWE_DAYS[date.getDay()] + ' ' + date.getDate() + '/' + (date.getMonth()+1);
+}
+
+function nextMonday_(from) {
+  var d   = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+  var day = d.getDay();
+  var diff = (8 - day) % 7;
+  if (diff === 0) diff = 7;
+  d.setDate(d.getDate() + diff);
+  return d;
+}
+
+function isoWeekNumber_(date) {
+  var d      = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  var dayNum = (d.getUTCDay()+6)%7;
+  d.setUTCDate(d.getUTCDate()-dayNum+3);
+  var firstThursday = new Date(Date.UTC(d.getUTCFullYear(),0,4));
+  var fdn = (firstThursday.getUTCDay()+6)%7;
+  firstThursday.setUTCDate(firstThursday.getUTCDate()-fdn+3);
+  return 1+Math.round((d-firstThursday)/(7*24*3600*1000));
+}
+
+function getOrCreateMonthFolder_(date) {
+  var monthName = SWE_MONTHS[date.getMonth()];
+  var main = DriveApp.getFolderById(MAIN_FOLDER_ID);
+  var it   = main.getFolders();
+  while (it.hasNext()) {
+    var f = it.next();
+    if (f.getName().toLowerCase().indexOf(monthName.toLowerCase())>=0) return f;
+  }
+  return main.createFolder((date.getMonth()+1) + '. Presentationer ' + monthName);
+}
+
+function getWeekData_(mondayIso) {
+  var ss    = SpreadsheetApp.openById(SPREADSHEET_ID);
+  var sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet) throw new Error('Sheet not found: ' + SHEET_NAME);
+  var range = sheet.getDataRange();
+  var vals  = range.getValues();
+  var rich  = range.getRichTextValues();
+  var hdrs  = vals[0].map(function(h){return (h+'').toLowerCase().trim();});
+
+  var idx = function(name,fb){var i=hdrs.indexOf(name);return i>=0?i:fb;};
+  var dateIdx  = idx('date',1);
+  var warmIdx  = idx('warm-up', idx('warmup', idx('warm up', -1)));
+  var strIdx   = idx('strength',2);
+  var wodIdx   = idx('workout',3);
+  var clubIdx  = idx('club series simulation',4);
+  var hyroxIdx = idx('hyrox',5);
+  var endurIdx = hdrs.findIndex(function(h){return h.indexOf('endurance')>=0;});
+  if (endurIdx<0) endurIdx=6;
+  var olyIdx = idx('oly',7);
+
+  var tz    = Session.getScriptTimeZone();
+  var byIso = {};
+  for (var r=1; r<vals.length; r++) {
+    var d = vals[r][dateIdx];
+    if (!d) continue;
+    var date = (d instanceof Date)?d:new Date(d);
+    if (isNaN(date.getTime())) continue;
+    byIso[Utilities.formatDate(date,tz,'yyyy-MM-dd')]={row:r,date:date};
+  }
+
+  var monday = new Date(mondayIso+'T00:00:00');
+  var out=[];
+  for (var i=0; i<7; i++) {
+    var d2  = new Date(monday);
+    d2.setDate(monday.getDate()+i);
+    var iso = Utilities.formatDate(d2,tz,'yyyy-MM-dd');
+    var hit = byIso[iso];
+    if (!hit) { out.push({date:d2,warmup:[],strength:[],workout:[],club:[],hyrox:[],endurance:[],oly:[]}); continue; }
+    var richRow = rich[hit.row];
+    out.push({
+      date:      d2,
+      warmup:    warmIdx >= 0 ? cellLines_(richRow[warmIdx]) : [],
+      strength:  cellLines_(richRow[strIdx]),
+      workout:   cellLines_(richRow[wodIdx]),
+      club:      cellLines_(richRow[clubIdx]),
+      hyrox:     cellLines_(richRow[hyroxIdx]),
+      endurance: cellLines_(richRow[endurIdx]),
+      oly:       cellLines_(richRow[olyIdx])
+    });
+  }
+  return out;
+}
+
+function cellLines_(richCell) {
+  if (!richCell) return [];
+  var text=richCell.getText();
+  if (!text) return [];
+  var runs;
+  try{runs=richCell.getRuns();}catch(e){runs=null;}
+  if (!runs||runs.length===0) {
+    return text.split('\n').filter(function(l){return l.length>0;})
+      .map(function(l){return{text:l,bold:false};});
+  }
+  var lines=[],curText='',curBold=false,curItalic=false;
+  runs.forEach(function(run){
+    var t=run.getText(),style=run.getTextStyle();
+    var bold=!!(style&&style.isBold&&style.isBold());
+    var italic=!!(style&&style.isItalic&&style.isItalic());
+    var parts=t.split('\n');
+    for (var p=0;p<parts.length;p++) {
+      if (p>0){lines.push({text:curText,bold:curBold,italic:curItalic});curText='';curBold=false;curItalic=false;}
+      curText+=parts[p];
+      curBold=curBold||(bold&&parts[p].length>0);
+      curItalic=curItalic||(italic&&parts[p].length>0);
+    }
+  });
+  lines.push({text:curText,bold:curBold,italic:curItalic});
+  return lines.filter(function(l){return l.text.length>0;});
+}
+
