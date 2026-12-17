@@ -6,6 +6,7 @@ on:
     paths:
       - 'scripts/**.gs'
       - 'scripts/appsscript.json'
+  workflow_dispatch:
 
 jobs:
   deploy:
