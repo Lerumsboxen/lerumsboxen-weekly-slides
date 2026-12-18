@@ -699,6 +699,7 @@ function CSS_() {
     '.box .sec{font-size:2.4vw}',
     '.txt{font-size:calc(2.3vw*var(--fit,1));font-weight:400;color:rgba(255,255,255,.92);line-height:1.5}',
     '.txt b{font-weight:700;color:#fff}',
+    '.full>.txt,.full-c>.spec-body{column-gap:3em;width:100%}',
     '.box-hd{font-size:calc(2.6vw*var(--fit,1));font-weight:700;color:#fff;line-height:1.2;text-transform:uppercase;letter-spacing:.03em}',
     '.box-content{display:flex;flex-direction:column;min-height:0;overflow:hidden}',
     '.spec-hd{font-size:clamp(1.8rem,5.5vw,5.5rem);font-weight:700;text-transform:uppercase;letter-spacing:.04em;line-height:1.1;white-space:pre-wrap;flex-shrink:0}' +
@@ -771,7 +772,9 @@ function JS_() {
     // --- Auto-fit: krymper texten per box tills allt ryms (pass delas aldrig på flera slides) ---
     'var FIT_CHK=".box-content,.club-body,.club-cols,.oly-cols,.oly-col,.left-col";',
     'function ovf(u){var els=[u].concat([].slice.call(u.querySelectorAll(FIT_CHK)));return els.some(function(e){return e.scrollHeight>e.clientHeight+1||e.scrollWidth>e.clientWidth+1;});}',
-    'function fitSlide(sl){sl.querySelectorAll(".box,.full,.full-c").forEach(function(u){var f=1,n=0;u.style.setProperty("--fit",1);while(ovf(u)&&f>0.35&&n++<40){f=+(f-0.03).toFixed(2);u.style.setProperty("--fit",f);}});}',
+    'function fitUnit(u){var f=1,n=0;u.style.setProperty("--fit",1);while(ovf(u)&&f>0.35&&n++<40){f=+(f-0.03).toFixed(2);u.style.setProperty("--fit",f);}return f;}',
+    // Hela passet på en slide: långa pass får 2–3 kolumner om det ger tydligt större text
+    'function fitSlide(sl){sl.querySelectorAll(".box,.full,.full-c").forEach(function(u){var tx=u.querySelector(":scope>.txt,:scope>.spec-body");if(!tx){fitUnit(u);return;}var best=1,bf=-1;[1,2,3].forEach(function(c){tx.style.columnCount=c;var f=fitUnit(u);if(f>bf+0.1){bf=f;best=c;}});tx.style.columnCount=best;fitUnit(u);});}',
     'window.addEventListener("resize",function(){fitSlide(slides[cur]);});',
     'if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){fitSlide(slides[cur]);});',
     'function go(d){if(d<0&&cur>0)set(cur-1);if(d>0&&cur<slides.length-1)set(cur+1);}',
