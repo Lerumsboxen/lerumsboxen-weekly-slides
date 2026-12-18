@@ -727,6 +727,7 @@ function pushSingleFile_(path, content, msg) {
 // Kör efter ändringar i CSS/JS för presentationen: bygger om och pushar live-skalet (index.html)
 function publishLiveShell() {
   var api = LIVE_API_URL || ScriptApp.getService().getUrl();
+  if (!/\/exec$/.test(api)) throw new Error('Webbapp-URL:en slutar inte på /exec (' + api.replace(/\/s\/[^\/]+\//, '/s/…/') + '). Det är testlänken som bara fungerar för dig. Klistra in distributionens /exec-URL i LIVE_API_URL överst i skriptet.');
   pushSingleFile_('index.html', buildLiveShellHtml_(api), 'Uppdatera live-skal');
 }
 
