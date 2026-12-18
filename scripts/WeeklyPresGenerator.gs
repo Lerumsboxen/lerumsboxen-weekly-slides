@@ -54,6 +54,7 @@ var C = {
 function doGet(e) {
   try {
     var params = (e && e.parameter) || {};
+    if (params.format === 'json') return liveJson_(params);
     if (params.secret !== SLIDES_SECRET) {
       return HtmlService.createHtmlOutput('<body style="font:16px sans-serif;padding:40px"><b>401 Unauthorized</b></body>');
     }
@@ -236,7 +237,6 @@ function regenerateAllWeeks() {
     var html = buildHtml_(w.days, w.label, weeksList);
     var slug = w.label.replace(/[^a-z0-9]/gi,'-').replace(/-+/g,'-').replace(/^-|-$/g,'').toLowerCase();
     ghPut(slug + '.html', html, 'Generera ' + w.label);
-    if (i === 0) ghPut('index.html', html, 'Uppdatera index: ' + w.label);
   });
 
   Logger.log('Klart! ' + weeksData.length + ' veckor pushade till GitHub.');
@@ -299,9 +299,6 @@ function backfillGitHub() {
     var slug = w.replace(/[^a-z0-9]/gi,'-').replace(/-+/g,'-').replace(/^-|-$/g,'').toLowerCase();
     ghPut(slug + '.html', htmlByWeek[w], 'Backfill ' + w);
   });
-
-  // Pusha index.html med senaste veckan
-  ghPut('index.html', htmlByWeek[weeks[0]], 'Backfill index: ' + weeks[0]);
 
   // Pusha weeks.json
   ghPut('weeks.json', JSON.stringify(weeks), 'Backfill weeks.json');
@@ -422,19 +419,19 @@ function pushToGitHub_(html, weekLabel, weeksList) {
     } catch (e) { Logger.log('GitHub PUT fel ' + path + ': ' + e); }
   }
 
-  // 1. Pusha index.html (senaste veckan)
-  ghPut('index.html', html, 'Uppdatera veckoschema: ' + weekLabel);
-
-  // 2. Pusha veckofil (t.ex. v-51.html)
+  // index.html är det statiska live-skalet (publishLiveShell) och skrivs inte över här.
+  // 1. Pusha veckofil som frusen arkivkopia (t.ex. v-51.html)
   ghPut(weekFile, html, 'Arkivera ' + weekLabel);
 
-  // 3. Pusha weeks.json (lista för referens — HTML har redan listan inbäddad)
+  // 2. Pusha weeks.json (lista för referens — HTML har redan listan inbäddad)
   if (weeksList && weeksList.length) {
     ghPut('weeks.json', JSON.stringify(weeksList), 'Uppdatera weeks.json: ' + weekLabel);
   }
 }
 
-function buildHtml_(days, weekLabel, weeksList) {
+var FAVICON_HREF_ = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%23111111' width='100' height='100'/%3E%3Ctext y='.9em' x='50' text-anchor='middle' font-size='82' fill='%23cc2200' font-family='Impact,sans-serif'%3ELB%3C/text%3E%3C/svg%3E";
+
+function buildSlidesArray_(days) {
   var slides = [];
   days.forEach(function(day) {
     if (day.warmup.length > 0 || day.strength.length > 0 || day.workout.length > 0) slides.push(buildMainSlideHtml_(day));
@@ -444,24 +441,11 @@ function buildHtml_(days, weekLabel, weeksList) {
     if (day.club.length > 0)      slides.push(buildClubSlide_(day));
   });
   if (slides.length === 0) slides.push(emptySlide_());
+  return slides;
+}
 
-  var faviconHref = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%23111111' width='100' height='100'/%3E%3Ctext y='.9em' x='50' text-anchor='middle' font-size='82' fill='%23cc2200' font-family='Impact,sans-serif'%3ELB%3C/text%3E%3C/svg%3E";
-  return '<!doctype html><html lang="sv"><head>' +
-    '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<title>' + esc_(weekLabel) + ' — Lerumsboxen</title>' +
-    '<link rel="icon" type="image/svg+xml" href="' + faviconHref + '">' +
-    '<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700&display=swap" rel="stylesheet">' +
-    '<style>' + CSS_() + '</style></head><body>' +
-    '<div class="stage"><div class="slide-wrap">' + slides.join('') + '</div></div>' +
-    '<div class="nav">' +
-    '<button id="prev" onclick="go(-1)">&#8592;</button>' +
-    '<div class="dots" id="dots"></div>' +
-    '<button id="next" onclick="go(1)">&#8594;</button>' +
-    '<button class="fs-btn" onclick="toggleFs()" title="Helskärm (F)">&#x26F6;</button>' +
-    '<button id="edit-btn" onclick="toggleEdit()">Redigera</button>' +
-    '<select id="week-sel" title="Välj vecka" onchange="if(this.value)location.href=this.value" style="display:none"></select>' +
-    '</div>' +
-    '<div id="edit-tb">' +
+function toolbarHtml_() {
+  return '<div id="edit-tb">' +
     '<b>Text</b>' +
     '<button onmousedown="event.preventDefault()" onclick="adjFs(-1)" title="Minska">A−</button>' +
     '<input id="fs-val" type="text" title="Ange storlek (px)" onmousedown="fsInputDown()" onkeydown="fsInputKey(event)" onblur="fsInputBlur()">' +
@@ -480,8 +464,175 @@ function buildHtml_(days, weekLabel, weeksList) {
     '<div class="tb-sep"></div>' +
     '<button onclick="rstSlide()" style="color:#ff9966">↺ slide</button>' +
     '<button onclick="rstAll()" style="color:#ff7777">↺ allt</button>' +
+    '</div>';
+}
+
+function buildHtml_(days, weekLabel, weeksList) {
+  var slides = buildSlidesArray_(days);
+  return '<!doctype html><html lang="sv"><head>' +
+    '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>' + esc_(weekLabel) + ' — Lerumsboxen</title>' +
+    '<link rel="icon" type="image/svg+xml" href="' + FAVICON_HREF_ + '">' +
+    '<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700&display=swap" rel="stylesheet">' +
+    '<style>' + CSS_() + '</style></head><body>' +
+    '<div class="stage"><div class="slide-wrap">' + slides.join('') + '</div></div>' +
+    '<div class="nav">' +
+    '<button id="prev" onclick="go(-1)">&#8592;</button>' +
+    '<div class="dots" id="dots"></div>' +
+    '<button id="next" onclick="go(1)">&#8594;</button>' +
+    '<button class="fs-btn" onclick="toggleFs()" title="Helskärm (F)">&#x26F6;</button>' +
+    '<button id="edit-btn" onclick="toggleEdit()">Redigera</button>' +
+    '<select id="week-sel" title="Välj vecka" onchange="if(this.value)location.href=this.value" style="display:none"></select>' +
     '</div>' +
+    toolbarHtml_() +
     '<script>var WKEY=' + JSON.stringify('lbwt-' + weekLabel) + ';var WEEKS_LIST=' + JSON.stringify(weeksList||[weekLabel]) + ';' + JS_() + '<\/script></body></html>';
+}
+
+// ============================================================================
+// LIVE-LÄSNING: en statisk skal-sida (index.html) hämtar veckans pass som JSON
+// direkt från kalkylbladet via webbappen. Avslutade veckor ligger kvar som
+// frysta arkivfiler (v-NN.html).
+// ============================================================================
+
+// Webbappens /exec-URL. Tom = ScriptApp.getService().getUrl()
+var LIVE_API_URL = '';
+
+function liveJson_(params) {
+  function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+  try {
+    if (params.secret !== SLIDES_SECRET) return out({ok: false, error: 'Unauthorized'});
+    var iso = params.isoMonday || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return out({ok: false, error: 'isoMonday saknas'});
+    var cache = CacheService.getScriptCache();
+    var key = 'live-' + iso;
+    var hit = cache.get(key);
+    if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
+    var monday = new Date(iso + 'T00:00:00');
+    // Loggan bäddas in en gång i skalet i stället för i varje slide
+    var slides = buildSlidesArray_(getWeekData_(iso)).map(function(h) { return h.split(LOGO_IMG).join(''); });
+    var json = JSON.stringify({ok: true, iso: iso, label: 'V. ' + isoWeekNumber_(monday), slides: slides, generated: new Date().toISOString()});
+    if (json.length < 90000) { try { cache.put(key, json, 60); } catch (e) {} }
+    return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return out({ok: false, error: err.message});
+  }
+}
+
+function buildLiveShellHtml_(apiUrl) {
+  return '<!doctype html><html lang="sv"><head>' +
+    '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>Lerumsboxen — Veckopresentation</title>' +
+    '<link rel="icon" type="image/svg+xml" href="' + FAVICON_HREF_ + '">' +
+    '<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700&display=swap" rel="stylesheet">' +
+    '<style>' + CSS_() +
+    '#lv-note{font-size:.8rem;letter-spacing:.06em;color:rgba(255,255,255,.45);white-space:nowrap}' +
+    '#lv-warn{position:fixed;left:10px;bottom:6px;z-index:10001;font-size:.8rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#ffb347;pointer-events:none}' +
+    '#lv-msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;font-size:2vw;color:rgba(255,255,255,.7);text-align:center}' +
+    '</style></head><body>' +
+    '<div class="stage"><div class="slide-wrap"><div id="lv-msg">Hämtar veckans pass…</div></div></div>' +
+    '<div id="lv-warn"></div>' +
+    '<div class="nav">' +
+    '<button id="prev" onclick="go(-1)">&#8592;</button>' +
+    '<div class="dots" id="dots"></div>' +
+    '<button id="next" onclick="go(1)">&#8594;</button>' +
+    '<button class="fs-btn" onclick="toggleFs()" title="Helskärm (F)">&#x26F6;</button>' +
+    '<button onclick="lvRefresh()" title="Hämta på nytt från kalkylbladet">&#8635;</button>' +
+    '<button id="edit-btn" onclick="toggleEdit()">Redigera</button>' +
+    '<select id="week-sel" title="Välj vecka" onchange="if(this.value)location.href=this.value" style="display:none"></select>' +
+    '<span id="lv-note"></span>' +
+    '</div>' +
+    toolbarHtml_() +
+    '<script>' + LIVE_JS_(apiUrl) + '<\/script></body></html>';
+}
+
+function LIVE_JS_(apiUrl) {
+  return [
+    'var API=' + JSON.stringify(apiUrl) + ',SECRET=' + JSON.stringify(SLIDES_SECRET) + ',LOGO=' + JSON.stringify(LOGO_IMG) + ',DECK_JS=' + JSON.stringify(JS_()).replace(/<\//g, '<\\/') + ';',
+    'function lvRefresh(){try{sessionStorage.setItem("lbwt-resume",String(window.cur));}catch(e){}location.reload();}',
+    '(function(){',
+    'function p2(n){return n<10?"0"+n:""+n;}',
+    'function isoOf(d){return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate());}',
+    'function mondayOf(d){var x=new Date(d.getFullYear(),d.getMonth(),d.getDate());var w=x.getDay();x.setDate(x.getDate()+(w===0?-6:1-w));return x;}',
+    'function isoWeek(d){var t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));var n=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-n);var y0=new Date(Date.UTC(t.getUTCFullYear(),0,1));return Math.ceil(((t-y0)/864e5+1)/7);}',
+    'var qs=new URLSearchParams(location.search),thisMon=mondayOf(new Date());',
+    'var weekIso=/^\\d{4}-\\d{2}-\\d{2}$/.test(qs.get("w")||"")?qs.get("w"):isoOf(thisMon);',
+    'var CK="lbwt-live-"+weekIso;',
+    'function note(t,warn){var n=document.getElementById("lv-note"),w=document.getElementById("lv-warn");if(n){n.textContent=t;n.style.color=warn?"#ffb347":"";}if(w)w.textContent=warn?t:"";}',
+    'function hhmm(t){var d=new Date(t);return p2(d.getHours())+":"+p2(d.getMinutes());}',
+    'function readCache(){try{return JSON.parse(localStorage.getItem(CK)||"null");}catch(e){return null;}}',
+    'function writeCache(d){try{localStorage.setItem(CK,JSON.stringify({t:Date.now(),data:d}));}catch(e){}}',
+    'function isEmptyWeek(d){return d.slides.length===1&&d.slides[0].indexOf(\'data-label="Inga pass"\')>-1;}',
+    'function fetchWeek(){',
+    '  var ctl=window.AbortController?new AbortController():null,tm=setTimeout(function(){if(ctl)ctl.abort();},10000);',
+    '  return fetch(API+"?secret="+encodeURIComponent(SECRET)+"&format=json&isoMonday="+weekIso,ctl?{signal:ctl.signal}:{})',
+    '    .then(function(r){clearTimeout(tm);return r.json();})',
+    '    .then(function(d){if(!d||!d.ok||!d.slides)throw new Error(d&&d.error||"Fel");return d;});',
+    '}',
+    'function todayIdx(){',
+    '  var n=new Date(),pre=["Söndag","Måndag","Tisdag","Onsdag","Torsdag","Fredag","Lördag"][n.getDay()]+" "+n.getDate()+"/"+(n.getMonth()+1);',
+    '  for(var i=0;i<slides.length;i++){if((slides[i].getAttribute("data-label")||"").indexOf(pre)===0)return i;}',
+    '  return 0;',
+    '}',
+    'function mount(data){',
+    '  var wrap=document.querySelector(".slide-wrap");',
+    '  wrap.innerHTML=data.slides.join("");',
+    '  wrap.querySelectorAll(".logo").forEach(function(l){l.innerHTML=LOGO;});',
+    '  window.WKEY="lbwt-"+data.label;window.WEEKS_LIST=[];',
+    '  document.title=data.label+" — Lerumsboxen";',
+    '  var s=document.createElement("script");s.text=DECK_JS;document.body.appendChild(s);',
+    '  var resume=null;try{resume=sessionStorage.getItem("lbwt-resume");sessionStorage.removeItem("lbwt-resume");}catch(e){}',
+    '  var idx=(resume!==null&&!isNaN(+resume))?+resume:todayIdx();',
+    '  if(idx>0&&idx<slides.length)set(idx);',
+    '}',
+    'function fillWeeks(){',
+    '  var sel=document.getElementById("week-sel");if(!sel)return;var used={};',
+    '  for(var i=0;i<=3;i++){',
+    '    var m=new Date(thisMon.getFullYear(),thisMon.getMonth(),thisMon.getDate()+i*7),e=new Date(m.getFullYear(),m.getMonth(),m.getDate()+6);',
+    '    used["V. "+isoWeek(m)]=1;',
+    '    var o=document.createElement("option");o.value="?w="+isoOf(m);',
+    '    o.textContent="V."+isoWeek(m)+"  "+m.getDate()+"/"+(m.getMonth()+1)+" – "+e.getDate()+"/"+(e.getMonth()+1)+(i===0?"  (denna vecka)":i===1?"  (nästa)":"");',
+    '    if(isoOf(m)===weekIso)o.selected=true;sel.appendChild(o);',
+    '  }',
+    '  sel.style.display="";',
+    '  fetch("weeks.json").then(function(r){return r.json();}).then(function(ws){',
+    '    ws.forEach(function(w){if(used[w])return;var o=document.createElement("option");',
+    '      o.value=w.replace(/[^a-z0-9]/gi,"-").replace(/-+/g,"-").replace(/^-|-$/g,"").toLowerCase()+".html";',
+    '      o.textContent=w+" (arkiv)";sel.appendChild(o);});',
+    '  }).catch(function(){});',
+    '}',
+    'var cached=readCache();',
+    'fetchWeek().then(function(d){',
+    '  if(isEmptyWeek(d)&&cached&&!isEmptyWeek(cached.data)){mount(cached.data);note("Tomt i kalkylbladet – visar kopia från "+hhmm(cached.t),true);return;}',
+    '  writeCache(d);mount(d);note("Uppdaterad "+hhmm(Date.now()),false);',
+    '}).catch(function(){',
+    '  if(cached){mount(cached.data);note("Offline – kopia från "+hhmm(cached.t),true);}',
+    '  else document.getElementById("lv-msg").innerHTML=\'Kunde inte hämta veckans pass.<br><button onclick="location.reload()">Försök igen</button>\';',
+    '});',
+    'fillWeeks();',
+    '})();'
+  ].join('\n');
+}
+
+function pushSingleFile_(path, content, msg) {
+  var pat = PropertiesService.getScriptProperties().getProperty('GITHUB_PAT');
+  if (!pat) { Logger.log('GITHUB_PAT saknas i skriptegenskaper'); return; }
+  var url = 'https://api.github.com/repos/Lerumsboxen/lerumsboxen-weekly-slides/contents/' + path;
+  var headers = { Authorization: 'Bearer ' + pat, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
+  var sha = '';
+  try {
+    var r = UrlFetchApp.fetch(url, { method: 'get', headers: headers, muteHttpExceptions: true });
+    if (r.getResponseCode() === 200) sha = JSON.parse(r.getContentText()).sha;
+  } catch (e) {}
+  var body = { message: msg, content: Utilities.base64Encode(content, Utilities.Charset.UTF_8) };
+  if (sha) body.sha = sha;
+  var p = UrlFetchApp.fetch(url, { method: 'put', headers: headers, payload: JSON.stringify(body), muteHttpExceptions: true });
+  Logger.log(path + ': ' + p.getResponseCode());
+}
+
+// Kör efter ändringar i CSS/JS för presentationen: bygger om och pushar live-skalet (index.html)
+function publishLiveShell() {
+  var api = LIVE_API_URL || ScriptApp.getService().getUrl();
+  pushSingleFile_('index.html', buildLiveShellHtml_(api), 'Uppdatera live-skal');
 }
 
 function buildMainSlideHtml_(day) {
@@ -816,7 +967,8 @@ function JS_() {
     '  }',
     '  if(e.els){',
     '    var eds=sl.querySelectorAll(EDSEL);',
-    '    Object.keys(e.els).forEach(function(i){if(eds[i]){if(e.els[i].h!=null)eds[i].innerHTML=e.els[i].h;if(e.els[i].f)eds[i].style.fontSize=e.els[i].f;}});',
+    // Egen text används bara om källtexten är densamma som när ändringen gjordes (annars vinner kalkylbladet)
+    '    Object.keys(e.els).forEach(function(i){if(eds[i]){var x=e.els[i];var same=x.o==null||x.o===eds[i].getAttribute("data-orig");if(x.h!=null&&same)eds[i].innerHTML=x.h;if(x.f)eds[i].style.fontSize=x.f;}});',
     '  }',
     '}',
     // Save current slide
@@ -829,7 +981,7 @@ function JS_() {
     '  var lc=sl.querySelector(".left-col");',
     '  if(lc){var bs=lc.querySelectorAll(".box");if(bs[0]&&bs[0].style.flex){e.wug=+(parseFloat(bs[0].style.flex)||1).toFixed(2);}}',
     '  var eds=sl.querySelectorAll(EDSEL),elsMap={};',
-    '  eds.forEach(function(el,i){var orig=el.getAttribute("data-orig");if(el.innerHTML!==orig||el.style.fontSize){elsMap[i]={h:el.innerHTML,f:el.style.fontSize||""};}});',
+    '  eds.forEach(function(el,i){var orig=el.getAttribute("data-orig");if(el.innerHTML!==orig||el.style.fontSize){elsMap[i]={h:el.innerHTML,f:el.style.fontSize||"",o:orig};}});',
     '  if(Object.keys(elsMap).length)e.els=elsMap;',
     '  if(Object.keys(e).length)ED[k]=e;else delete ED[k];',
     '  try{localStorage.setItem(WKEY,JSON.stringify(ED));}catch(err){}',
