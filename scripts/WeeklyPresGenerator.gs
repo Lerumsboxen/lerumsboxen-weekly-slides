@@ -496,7 +496,7 @@ function buildHtml_(days, weekLabel, weeksList, seedEdits) {
 // ============================================================================
 
 // Webbappens /exec-URL. Tom = ScriptApp.getService().getUrl()
-var LIVE_API_URL = '';
+var LIVE_API_URL = 'https://script.google.com/macros/s/AKfycbxGNXY5Du0EUvnfXIIWz7fhvr_BHqBLsiuK5U5k6F5dLsepBOgTAOiJk-uT1zaSQTar/exec';
 
 function liveJson_(params) {
   function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
