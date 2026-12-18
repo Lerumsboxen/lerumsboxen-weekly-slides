@@ -133,6 +133,7 @@ function doPost(e) {
   try {
     var body = JSON.parse(e.postData.contents);
     if (body.secret !== SLIDES_SECRET) return json_({error: 'Unauthorized'});
+    if (body.action === 'saveEdits') return json_(saveEdits_(body.isoMonday, body.edits));
 
     var monday = body.isoMonday
       ? new Date(body.isoMonday + 'T00:00:00')
@@ -467,7 +468,7 @@ function toolbarHtml_() {
     '</div>';
 }
 
-function buildHtml_(days, weekLabel, weeksList) {
+function buildHtml_(days, weekLabel, weeksList, seedEdits) {
   var slides = buildSlidesArray_(days);
   return '<!doctype html><html lang="sv"><head>' +
     '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
@@ -485,7 +486,7 @@ function buildHtml_(days, weekLabel, weeksList) {
     '<select id="week-sel" title="Välj vecka" onchange="if(this.value)location.href=this.value" style="display:none"></select>' +
     '</div>' +
     toolbarHtml_() +
-    '<script>var WKEY=' + JSON.stringify('lbwt-' + weekLabel) + ';var WEEKS_LIST=' + JSON.stringify(weeksList||[weekLabel]) + ';' + JS_() + '<\/script></body></html>';
+    '<script>var WKEY=' + JSON.stringify('lbwt-' + weekLabel) + ';var SEED_ED=' + JSON.stringify(seedEdits || null).replace(/</g, '\\u003c') + ';var WEEKS_LIST=' + JSON.stringify(weeksList||[weekLabel]) + ';' + JS_() + '<\/script></body></html>';
 }
 
 // ============================================================================
@@ -505,14 +506,20 @@ function liveJson_(params) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return out({ok: false, error: 'isoMonday saknas'});
     var cache = CacheService.getScriptCache();
     var key = 'live-' + iso;
+    var base = null;
     var hit = cache.get(key);
-    if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
+    if (hit) base = JSON.parse(hit);
+    if (!base) {
     var monday = new Date(iso + 'T00:00:00');
     // Loggan bäddas in en gång i skalet i stället för i varje slide
     var slides = buildSlidesArray_(getWeekData_(iso)).map(function(h) { return h.split(LOGO_IMG).join(''); });
-    var json = JSON.stringify({ok: true, iso: iso, label: 'V. ' + isoWeekNumber_(monday), slides: slides, generated: new Date().toISOString()});
+    base = {ok: true, iso: iso, label: 'V. ' + isoWeekNumber_(monday), slides: slides, generated: new Date().toISOString()};
+    var json = JSON.stringify(base);
     if (json.length < 90000) { try { cache.put(key, json, 60); } catch (e) {} }
-    return ContentService.createTextOutput(json).setMimeType(ContentService.MimeType.JSON);
+    }
+    // Delade redigeringar cachas inte, så de syns direkt på alla skärmar
+    try { base.edits = readEdits_(iso); } catch (e) { base.edits = null; }
+    return out(base);
   } catch (err) {
     return out({ok: false, error: err.message});
   }
@@ -562,6 +569,18 @@ function LIVE_JS_(apiUrl) {
     'function readCache(){try{return JSON.parse(localStorage.getItem(CK)||"null");}catch(e){return null;}}',
     'function writeCache(d){try{localStorage.setItem(CK,JSON.stringify({t:Date.now(),data:d}));}catch(e){}}',
     'function isEmptyWeek(d){return d.slides.length===1&&d.slides[0].indexOf(\'data-label="Inga pass"\')>-1;}',
+    'var syncT=null;',
+    'window.lbSync=function(ed,now){',
+    '  clearTimeout(syncT);',
+    '  function send(){',
+    '    return fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({secret:SECRET,action:"saveEdits",isoMonday:weekIso,edits:ed})})',
+    '      .then(function(r){return r.json();})',
+    '      .then(function(j){if(j&&j.ok)note("Sparat "+hhmm(Date.now()),false);else throw new Error("x");})',
+    '      .catch(function(){note("Kunde inte spara centralt – sparat lokalt",true);});',
+    '  }',
+    '  if(now)return send();',
+    '  syncT=setTimeout(send,1200);return Promise.resolve();',
+    '};',
     'function fetchWeek(){',
     '  var ctl=window.AbortController?new AbortController():null,tm=setTimeout(function(){if(ctl)ctl.abort();},10000);',
     '  return fetch(API+"?secret="+encodeURIComponent(SECRET)+"&format=json&isoMonday="+weekIso,ctl?{signal:ctl.signal}:{})',
@@ -578,6 +597,7 @@ function LIVE_JS_(apiUrl) {
     '  wrap.innerHTML=data.slides.join("");',
     '  wrap.querySelectorAll(".logo").forEach(function(l){l.innerHTML=LOGO;});',
     '  window.WKEY="lbwt-"+data.label;window.WEEKS_LIST=[];',
+    '  if(data.edits&&typeof data.edits==="object"){try{localStorage.setItem(window.WKEY,JSON.stringify(data.edits));}catch(e){}}',
     '  document.title=data.label+" — Lerumsboxen";',
     '  var s=document.createElement("script");s.text=DECK_JS;document.body.appendChild(s);',
     '  var resume=null;try{resume=sessionStorage.getItem("lbwt-resume");sessionStorage.removeItem("lbwt-resume");}catch(e){}',
@@ -603,7 +623,11 @@ function LIVE_JS_(apiUrl) {
     'var cached=readCache();',
     'fetchWeek().then(function(d){',
     '  if(isEmptyWeek(d)&&cached&&!isEmptyWeek(cached.data)){mount(cached.data);note("Tomt i kalkylbladet – visar kopia från "+hhmm(cached.t),true);return;}',
-    '  writeCache(d);mount(d);note("Uppdaterad "+hhmm(Date.now()),false);',
+    '  writeCache(d);',
+    '  var localEd=null;try{localEd=JSON.parse(localStorage.getItem("lbwt-"+d.label)||"null");}catch(e){}',
+    '  var migrate=(d.edits===null||d.edits===undefined)&&localEd&&Object.keys(localEd).length;',
+    '  mount(d);note("Uppdaterad "+hhmm(Date.now()),false);',
+    '  if(migrate)window.lbSync(localEd);',
     '}).catch(function(){',
     '  if(cached){mount(cached.data);note("Offline – kopia från "+hhmm(cached.t),true);}',
     '  else document.getElementById("lv-msg").innerHTML=\'Kunde inte hämta veckans pass.<br><button onclick="location.reload()">Försök igen</button>\';',
@@ -611,6 +635,77 @@ function LIVE_JS_(apiUrl) {
     'fillWeeks();',
     '})();'
   ].join('\n');
+}
+
+var EDITS_SHEET = 'Slide-edits';
+
+function editsSheet_() {
+  var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+  var sh = ss.getSheetByName(EDITS_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(EDITS_SHEET);
+    sh.getRange('A:A').setNumberFormat('@');
+    sh.getRange(1, 1, 1, 3).setValues([['Vecka (måndag)', 'Redigeringar (JSON)', 'Uppdaterad']]);
+  }
+  return sh;
+}
+
+function readEdits_(iso) {
+  var v = editsSheet_().getDataRange().getValues();
+  for (var i = 1; i < v.length; i++) {
+    if (String(v[i][0]) === iso) {
+      try { var o = JSON.parse(v[i][1] || '{}'); return (o && typeof o === 'object') ? o : {}; } catch (e) { return {}; }
+    }
+  }
+  return null;
+}
+
+function saveEdits_(iso, edits) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return {ok: false, error: 'Ogiltigt datum'};
+  if (!edits || typeof edits !== 'object') return {ok: false, error: 'Ogiltiga redigeringar'};
+  var json = JSON.stringify(edits);
+  if (json.length > 49000) return {ok: false, error: 'För stor (' + json.length + ' tecken)'};
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var sh = editsSheet_();
+    var v = sh.getDataRange().getValues();
+    var row = 0;
+    for (var i = 1; i < v.length; i++) { if (String(v[i][0]) === iso) { row = i + 1; break; } }
+    if (!row) { row = v.length + 1; sh.getRange(row, 1).setNumberFormat('@'); }
+    sh.getRange(row, 1, 1, 3).setValues([[iso, json, new Date()]]);
+  } finally { lock.releaseLock(); }
+  return {ok: true};
+}
+
+// ============================================================================
+// FRYSNING: söndag kväll sparas veckan som den blev (inkl. delade redigeringar)
+// som fast arkivfil v-NN.html på GitHub. Kör setupFreezeTrigger() en gång.
+// ============================================================================
+function freezeFinishedWeek(isoOverride) {
+  var tz = Session.getScriptTimeZone();
+  var iso = (typeof isoOverride === 'string') ? isoOverride : null;
+  if (!iso) {
+    var d = new Date(), wd = d.getDay();
+    var mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (wd === 0 ? -6 : 1 - wd));
+    iso = Utilities.formatDate(mon, tz, 'yyyy-MM-dd');
+  }
+  var monday = new Date(iso + 'T00:00:00');
+  var label = 'V. ' + isoWeekNumber_(monday);
+  var edits = null;
+  try { edits = readEdits_(iso); } catch (e) {}
+  var weeksList = getWeeksList_(label);
+  var html = buildHtml_(getWeekData_(iso), label, weeksList, edits);
+  pushToGitHub_(html, label, weeksList);
+  Logger.log('Frös: ' + label + ' (' + iso + ')' + (edits ? ' med delade redigeringar' : ''));
+}
+
+function setupFreezeTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function(t) {
+    if (t.getHandlerFunction() === 'freezeFinishedWeek') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('freezeFinishedWeek').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(21).create();
+  Logger.log('Frystrigger skapad: söndagar kl. 21.');
 }
 
 function pushSingleFile_(path, content, msg) {
@@ -947,6 +1042,7 @@ function JS_() {
     'function fsInputBlur(){var t=lastSelEl||selEl;if(t){var v=parseInt(document.getElementById("fs-val").value);if(v>0&&v<500){t.style.fontSize=v+"px";updateTb();}}}',
     'var EDSEL=".txt,.sec,.box-hd,.spec-body,.spec-hd,.club-body";',
     'var ED={};try{ED=JSON.parse(localStorage.getItem(WKEY)||"{}");}catch(e){}',
+    'if(window.SEED_ED)ED=JSON.parse(JSON.stringify(window.SEED_ED));',
     // Apply all saved edits on load
     'function applyEdits(){',
     '  Object.keys(ED).forEach(function(k){',
@@ -985,6 +1081,7 @@ function JS_() {
     '  if(Object.keys(elsMap).length)e.els=elsMap;',
     '  if(Object.keys(e).length)ED[k]=e;else delete ED[k];',
     '  try{localStorage.setItem(WKEY,JSON.stringify(ED));}catch(err){}',
+    '  if(window.lbSync)window.lbSync(ED);',
     '}',
     // selectionchange → spårar vilket element som är aktivt utan att bero på klickhändelsekedjan
     'document.addEventListener("selectionchange",function(){',
@@ -1026,8 +1123,8 @@ function JS_() {
     // Column split
     'function adjCol(d){var m=slides[cur].querySelector(".main3");if(!m)return;var pct=m.style.gridTemplateColumns?parseFloat(m.style.gridTemplateColumns):50;pct=Math.max(25,Math.min(75,pct+d));m.style.gridTemplateColumns=pct+"% "+(100-pct)+"%";}',
     // Reset
-    'function rstSlide(){var k=slides[cur].getAttribute("data-label")||String(cur);delete ED[k];try{localStorage.setItem(WKEY,JSON.stringify(ED));}catch(e){}location.reload();}',
-    'function rstAll(){try{localStorage.removeItem(WKEY);}catch(e){}location.reload();}',
+    'function rstSlide(){var k=slides[cur].getAttribute("data-label")||String(cur);delete ED[k];try{localStorage.setItem(WKEY,JSON.stringify(ED));}catch(e){}(window.lbSync?window.lbSync(ED,true):Promise.resolve()).then(function(){location.reload();});}',
+    'function rstAll(){ED={};try{localStorage.removeItem(WKEY);}catch(e){}(window.lbSync?window.lbSync(ED,true):Promise.resolve()).then(function(){location.reload();});}',
     // Update toolbar state
     'function updateTb(){',
     '  var fsv=document.getElementById("fs-val");',
