@@ -717,7 +717,7 @@ function setupFreezeTrigger() {
 
 function pushSingleFile_(path, content, msg) {
   var pat = PropertiesService.getScriptProperties().getProperty('GITHUB_PAT');
-  if (!pat) { Logger.log('GITHUB_PAT saknas i skriptegenskaper'); return; }
+  if (!pat) throw new Error('GITHUB_PAT saknas i skriptegenskaper');
   var url = 'https://api.github.com/repos/Lerumsboxen/lerumsboxen-weekly-slides/contents/' + path;
   var headers = { Authorization: 'Bearer ' + pat, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' };
   var sha = '';
@@ -729,6 +729,54 @@ function pushSingleFile_(path, content, msg) {
   if (sha) body.sha = sha;
   var p = UrlFetchApp.fetch(url, { method: 'put', headers: headers, payload: JSON.stringify(body), muteHttpExceptions: true });
   Logger.log(path + ': ' + p.getResponseCode());
+  if (p.getResponseCode() >= 300) throw new Error('GitHub svarade ' + p.getResponseCode() + ': ' + p.getContentText().substring(0, 150));
+}
+
+// ============================================================================
+// MENY I KALKYLBLADET ("Html-Slides"). Kör setupSheetMenu() en gång.
+// ============================================================================
+function onSheetOpen() {
+  SpreadsheetApp.getUi().createMenu('Html-Slides')
+    .addItem('Publicera live-skalet', 'menuPublishLiveShell')
+    .addItem('Frys denna veckas arkiv nu', 'menuFreezeWeek')
+    .addSeparator()
+    .addItem('Öppna presentationen', 'menuOpenSlides')
+    .addToUi();
+}
+
+function setupSheetMenu() {
+  ScriptApp.getProjectTriggers().forEach(function(t) {
+    if (t.getHandlerFunction() === 'onSheetOpen') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('onSheetOpen').forSpreadsheet(SPREADSHEET_ID).onOpen().create();
+  Logger.log('Meny-trigger skapad. Ladda om kalkylbladet så syns menyn Html-Slides.');
+}
+
+function menuPublishLiveShell() {
+  var ui = SpreadsheetApp.getUi();
+  try {
+    publishLiveShell();
+    ui.alert('Klart', 'Live-skalet är publicerat. Det kan ta cirka en minut innan GitHub Pages har uppdaterat sidan. Ladda sedan om presentationen med Ctrl+F5.', ui.ButtonSet.OK);
+  } catch (e) {
+    ui.alert('Det gick inte att publicera', String(e.message || e), ui.ButtonSet.OK);
+  }
+}
+
+function menuFreezeWeek() {
+  var ui = SpreadsheetApp.getUi();
+  var r = ui.alert('Frys denna veckas arkiv', 'Sparar veckan som den ser ut nu som en fast arkivfil (inklusive delade redigeringar). Det görs annars automatiskt söndag kväll. Fortsätta?', ui.ButtonSet.YES_NO);
+  if (r !== ui.Button.YES) return;
+  try {
+    freezeFinishedWeek();
+    ui.alert('Klart', 'Veckan är sparad som arkiv.', ui.ButtonSet.OK);
+  } catch (e) {
+    ui.alert('Det gick inte att frysa veckan', String(e.message || e), ui.ButtonSet.OK);
+  }
+}
+
+function menuOpenSlides() {
+  var html = HtmlService.createHtmlOutput('<p style="font-family:sans-serif"><a href="https://slides.lerumsboxen.com" target="_blank">Öppna slides.lerumsboxen.com</a></p>').setWidth(300).setHeight(70);
+  SpreadsheetApp.getUi().showModalDialog(html, 'Presentationen');
 }
 
 // Kör efter ändringar i CSS/JS för presentationen: bygger om och pushar live-skalet (index.html)
