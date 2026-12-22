@@ -1530,6 +1530,7 @@ function CSS_() {
     '.edit-mode .box{cursor:pointer}',
     '.edit-mode .esel{box-shadow:inset 0 0 0 2px rgba(255,200,80,.8);border-radius:4px}',
     '.tmr{position:absolute;top:2.5%;right:2.5%;z-index:8;touch-action:none;cursor:grab;transform-origin:top right}',
+    '.full-c>.tmr{top:15%}',
     '.tmr.moving{cursor:grabbing;opacity:.9}',
     '.tmr button{font:inherit;cursor:pointer;color:#fff;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.35);border-radius:6px}',
     '.tmr button:hover{background:rgba(255,255,255,.18)}',
