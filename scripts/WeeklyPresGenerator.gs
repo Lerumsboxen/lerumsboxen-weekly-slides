@@ -2282,7 +2282,7 @@ function JS_() {
     '  }else{',
     '    var x=e-TM_PREP,i=0,acc=0,st=p.stages,done=true;',
     '    for(i=0;i<st.length;i++){if(x<acc+st[i].d){done=false;break;}acc+=st[i].d;}',
-    '    if(done){var ls=st[st.length-1],capd=ls&&ls.dir==="up"&&isFinite(ls.d);key="end";txt=capd?tmFmt(ls.d):"KLAR";lab=capd?"TIME CAP":"";cls="done";if(s.key!==key){tmSnd("end");s.run=false;s.done=true;setTimeout(function(){if(u._tm&&u._tm.done&&u.classList.contains("tm-full"))tmFull(u,false);},2500);}}',
+    '    if(done){var ls=st[st.length-1],capd=ls&&ls.dir==="up"&&isFinite(ls.d);key="end";txt=capd?tmFmt(ls.d):"KLAR";lab=capd?"TIME CAP":"";cls="done";if(s.key!==key){tmSnd("end");s.run=false;s.done=true;setTimeout(function(){if(u._tm&&u._tm.done)tmReset(u);},2500);}}',
     '    else{',
     '      var g=st[i],loc=x-acc,sec;',
     '      dir=g.dir;if(g.dir==="down"){var left=g.d-loc;sec=Math.ceil(left);txt=tmFmt(left);val=left;}else{sec=Math.floor(loc);txt=tmFmt(loc);val=loc;}',
