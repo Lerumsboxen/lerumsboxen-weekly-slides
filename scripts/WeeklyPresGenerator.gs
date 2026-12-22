@@ -28,15 +28,23 @@ var SLIDES_SECRET    = '1337';   // reservlösen om ingen pinkod är satt
 
 // Pinkod: lägg den som skriptegenskap SLIDES_PIN (Projektinställningar → Skriptegenskaper), aldrig i koden.
 function pinStored_() { return PropertiesService.getScriptProperties().getProperty('SLIDES_PIN') || ''; }
+function authHash_(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return s.length + ':' + h; }
 function authOk_(s) {
   s = String(s == null ? '' : s);
   if (!s) return false;
   var c = CacheService.getScriptCache();
   if (c.get('auth-lock')) return false;
-  if (s === (pinStored_() || SLIDES_SECRET)) return true;
-  var n = (+c.get('auth-fail') || 0) + 1;
-  c.put('auth-fail', String(n), 600);
-  if (n >= 20) { c.put('auth-lock', '1', 300); c.remove('auth-fail'); }
+  var pin = pinStored_() || SLIDES_SECRET;
+  if (s === pin) return true;
+  // Gamla öppna sidor som upprepar samma felaktiga kod (t.ex. det gamla reservlösenordet) ska inte spärra någon:
+  // bara olika felaktiga gissningar räknas.
+  if (s === SLIDES_SECRET) return false;
+  var bad = [];
+  try { bad = JSON.parse(c.get('auth-bad') || '[]'); } catch (e) { bad = []; }
+  var h = authHash_(s);
+  if (bad.indexOf(h) < 0) bad.push(h);
+  if (bad.length >= 20) { c.put('auth-lock', '1', 300); c.remove('auth-bad'); }
+  else c.put('auth-bad', JSON.stringify(bad), 600);
   return false;
 }
 function authErr_() {
