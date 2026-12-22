@@ -35,37 +35,82 @@ button{font:inherit;font-size:22px;font-weight:700;letter-spacing:.08em;text-tra
 button:active{filter:brightness(1.3)}
 button.go{background:#1f9d55}
 button.pp{background:#2f6fed}
-button[disabled]{opacity:.35}
 #back{display:none;font:inherit;font-size:30px;line-height:1;padding:4px 14px 8px 2px;background:none;color:#FF9900;flex:0 0 auto}
 .hl{display:flex;align-items:center;gap:6px;min-width:0}
-#menu{display:none;padding-top:8px}
+#menu,#rooms,#pin{display:none;padding-top:8px}
 .dy{display:block;width:100%;text-align:left;background:#16161a;border:1px solid #26262c;border-radius:14px;padding:16px 18px;margin-top:10px;position:relative}
 .dy.today{border-color:#FF9900}
 .dy .dn{font-size:28px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;line-height:1.1}
 .dy .dp{font-size:16px;font-weight:500;letter-spacing:.08em;color:#9a9aa5;text-transform:uppercase;margin-top:4px}
 .dy .bd{position:absolute;right:16px;top:14px;font-size:14px;letter-spacing:.08em;text-align:right;color:#4ade80}
 .dy .bd.sc{color:#FF9900}
-.mh{font-size:15px;letter-spacing:.12em;text-transform:uppercase;color:#9a9aa5;margin-top:8px}
+.mh{font-size:15px;letter-spacing:.12em;text-transform:uppercase;color:#9a9aa5;margin-top:8px;display:flex;justify-content:space-between;align-items:center}
+#rm{flex:0 0 auto;font-size:15px;padding:8px 12px;background:#26262c;color:#FF9900;border-radius:10px}
+.rmb small{display:block;font-size:15px;font-weight:500;letter-spacing:.08em;color:#9a9aa5;margin-top:4px}
+.rmb.on small{color:#4ade80}
+#pin{text-align:center;padding-top:60px}
+#pin input{font:inherit;font-size:34px;text-align:center;letter-spacing:.4em;width:9em;max-width:80%;padding:10px;border-radius:12px;border:1px solid #444;background:#16161a;color:#fff;margin:14px 0}
+#pin .pe{color:#ffb347;min-height:24px;font-size:18px;margin-bottom:10px}
 #msg{text-align:center;color:#9a9aa5;margin-top:40px;font-size:18px;letter-spacing:.06em}
 </style></head><body>
 <header><div class="hl"><button id="back" type="button" aria-label="Tillbaka">‹</button><h1 id="ttl">Klockor</h1></div><div id="st"><i></i><span>Ansluter…</span></div></header>
-<div id="menu"></div><div id="list"></div><div id="msg">Hämtar klockor…</div>
+<div id="pin"><h1>Lerumsboxen</h1><div style="color:#9a9aa5;letter-spacing:.1em;margin-top:8px">ANGE PINKOD</div><input id="pi" type="password" inputmode="numeric" autocomplete="off" maxlength="12"><div class="pe" id="pe"></div><button id="pg" type="button" class="go" style="max-width:260px">LÅS UPP</button></div>
+<div id="rooms"></div><div id="menu"></div><div id="list"></div><div id="msg">Hämtar klockor…</div>
 <script>
-var API="https://script.google.com/macros/s/AKfycbxGNXY5Du0EUvnfXIIWz7fhvr_BHqBLsiuK5U5k6F5dLsepBOgTAOiJk-uT1zaSQTar/exec",SECRET="1337";
+var API="https://script.google.com/macros/s/AKfycbxGNXY5Du0EUvnfXIIWz7fhvr_BHqBLsiuK5U5k6F5dLsepBOgTAOiJk-uT1zaSQTar/exec";
+var SECRET="",room="",pinSaved=false;
+try{SECRET=localStorage.getItem("lb-pin")||"";pinSaved=!!SECRET;room=localStorage.getItem("lb-room-r")||"";}catch(e){}
+var qr=new URLSearchParams(location.search).get("rum");if(qr){room=qr.slice(0,24);}
 function p2(n){return n<10?"0"+n:""+n;}
-function isoOf(d){return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate());}
-function mondayOf(d){var x=new Date(d.getFullYear(),d.getMonth(),d.getDate()),w=x.getDay();x.setDate(x.getDate()+(w===0?-6:1-w));return x;}
-var qs=new URLSearchParams(location.search);
 function fmt(s){s=Math.max(0,Math.ceil(s-1e-9));var m=Math.floor(s/60),x=s%60;return p2(m)+":"+p2(x);}
-function post(o){o.secret=SECRET;return fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(o)}).then(function(r){return r.json();});}
-var data=null,recv=0,cards={},groups={},sig="",busy=false,curDay=null,days=[];
+var mode="menu",data=null,recv=0,cards={},groups={},sig="",busy=false,curDay=null,days=[],roomsList=null;
+function $(id){return document.getElementById(id);}
+function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}
+function post(o){
+  o.secret=SECRET;if(room&&!o.room)o.room=room;
+  return fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(o)}).then(function(r){return r.json();}).then(function(j){
+    if(j&&j.ok===false&&j.error==="Unauthorized"){var e=new Error("auth");e.auth=true;needPin(!!j.locked,!!SECRET);SECRET="";try{localStorage.removeItem("lb-pin");}catch(x){}pinSaved=false;throw e;}
+    if(j&&j.ok&&SECRET&&!pinSaved){pinSaved=true;try{localStorage.setItem("lb-pin",SECRET);}catch(x){}}
+    return j;
+  });
+}
+/* ---------- pinkod ---------- */
+function needPin(locked,wrong){
+  mode="pin";view();$("pe").textContent=locked?"För många felaktiga försök – vänta ett par minuter.":(wrong?"Fel pinkod.":"");
+  $("pi").value="";setTimeout(function(){$("pi").focus();},50);
+}
+function pinGo(){var v=$("pi").value.trim();if(!v)return;SECRET=v;pinSaved=false;mode="menu";view();$("msg").style.display="block";$("msg").textContent="Kontrollerar…";poll();}
+$("pg").onclick=pinGo;$("pi").addEventListener("keydown",function(e){if(e.key==="Enter")pinGo();});
+/* ---------- rum ---------- */
+function loadRooms(auto){
+  return post({action:"tmRooms"}).then(function(j){
+    roomsList=(j&&j.rooms)||[];
+    if(auto){
+      var act=roomsList.filter(function(r){return r.ago<90000;});
+      if(act.length===1){selectRoom(act[0].room);return;}
+      if(roomsList.length===1){selectRoom(roomsList[0].room);return;}
+    }
+    if(!roomsList.length){setSt(false,"Ingen skärm ansluten");$("msg").style.display="block";$("msg").textContent="Öppna presentationen på skärmen så dyker den upp här.";return;}
+    mode="rooms";renderRooms();view();
+  });
+}
+function renderRooms(){
+  var R=$("rooms");R.innerHTML="";R.appendChild(el("div","mh","Välj rum / skärm"));
+  roomsList.forEach(function(r){
+    var on=r.ago<90000,b=el("button","dy rmb"+(on?" on":""));
+    b.appendChild(el("div","dn",r.room));
+    b.appendChild(el("small","",on?"● ansluten":"offline – senast för "+Math.round(r.ago/60000)+" min sedan"));
+    b.onclick=function(){selectRoom(r.room);};R.appendChild(b);
+  });
+}
+function selectRoom(r){room=r;try{localStorage.setItem("lb-room-r",r);}catch(e){}sig="";data=null;curDay=null;mode="menu";$("msg").style.display="block";$("msg").textContent="Hämtar klockor…";view();poll();}
+/* ---------- dagar ---------- */
 function dayOf(sn){return (sn||"").split(" — ")[0];}
 function partOf(sn){return (sn||"").split(" — ").slice(1).join(" — ");}
 var WD=["Söndag","Måndag","Tisdag","Onsdag","Torsdag","Fredag","Lördag"];
 function todayLbl(){var n=new Date();return WD[n.getDay()]+" "+n.getDate()+"/"+(n.getMonth()+1);}
-function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}
-function build(list,cur){
-  var L=document.getElementById("list");L.innerHTML="";cards={};groups={};
+function build(list){
+  var L=$("list");L.innerHTML="";cards={};groups={};
   list.forEach(function(t){
     var g=groups[t.s];
     if(!g){
@@ -81,44 +126,52 @@ function build(list,cur){
     rs.onclick=function(){send({t:"reset",i:t.i,n:t.n},t.i);};
     row.appendChild(go);row.appendChild(pp);row.appendChild(rs);
     c.appendChild(top);c.appendChild(clk);c.appendChild(sub);c.appendChild(row);g.appendChild(c);
-    cards[t.i]={c:c,lb:lb,clk:clk,sub:sub,go:go,pp:pp,rs:rs,nm:t.n};
+    cards[t.i]={c:c,lb:lb,clk:clk,sub:sub,go:go,pp:pp,rs:rs};
   });
   days=[];list.forEach(function(t){var d=dayOf(t.sn);if(days.indexOf(d)<0)days.push(d);});
   if(curDay&&days.indexOf(curDay)<0)curDay=null;
   buildMenu(list);view();
 }
 function buildMenu(list){
-  var M=document.getElementById("menu");M.innerHTML="";
-  var h=el("div","mh","Välj dag");M.appendChild(h);
+  var M=$("menu");M.innerHTML="";
+  var h=el("div","mh");h.appendChild(el("span","","Välj dag"));
+  var rm=el("button","","Rum: "+room+" ⇄");rm.id="rm";rm.onclick=function(){loadRooms(false);};h.appendChild(rm);
+  M.appendChild(h);
   days.forEach(function(d){
     var b=el("button","dy"+(d===todayLbl()?" today":"")),parts=[],n=0;
     list.forEach(function(t){if(dayOf(t.sn)===d){n++;var p=partOf(t.sn);if(p&&parts.indexOf(p)<0)parts.push(p);}});
     b.appendChild(el("div","dn",d));b.appendChild(el("div","dp",parts.join(" · ")||(n+" klockor")));
     var bd=el("div","bd","");b.appendChild(bd);b._bd=bd;b._d=d;
-    b.onclick=function(){curDay=d;location.hash="d";view();var g0=null;for(var s in groups){if(groups[s]._day===d&&!g0)g0=groups[s];}window.scrollTo(0,0);};
+    b.onclick=function(){curDay=d;mode="day";location.hash="d";view();window.scrollTo(0,0);};
     M.appendChild(b);
   });
 }
 function view(){
-  var menu=document.getElementById("menu"),L=document.getElementById("list"),back=document.getElementById("back"),ttl=document.getElementById("ttl");
-  var inDay=!!curDay&&days.length>0;
-  menu.style.display=inDay?"none":"block";L.style.display=inDay?"block":"none";back.style.display=inDay?"block":"none";
-  ttl.textContent=inDay?curDay:"Klockor";
+  var inDay=mode==="day"&&!!curDay&&days.length>0;
+  var m=mode==="day"&&!inDay?"menu":mode;
+  $("pin").style.display=m==="pin"?"block":"none";
+  $("rooms").style.display=m==="rooms"?"block":"none";
+  $("menu").style.display=(m==="menu"&&days.length>0)?"block":"none";
+  $("list").style.display=inDay?"block":"none";
+  $("back").style.display=inDay?"block":"none";
+  $("ttl").textContent=inDay?curDay:"Klockor";
+  if(m==="pin"||m==="rooms")$("msg").style.display="none";
   for(var s in groups){groups[s].style.display=(inDay&&groups[s]._day===curDay)?"":"none";}
 }
 function menuBadges(){
   if(!data)return;
-  var btns=document.querySelectorAll(".dy");
-  [].forEach.call(btns,function(b){
+  [].forEach.call(document.querySelectorAll(".dy"),function(b){
+    if(!b._bd)return;
     var run=0,onscr=false;
     data.list.forEach(function(t){if(dayOf(t.sn)===b._d){if(t.st==="run"||t.st==="pause")run++;if(t.s===data.cur)onscr=true;}});
     b._bd.className="bd"+(run?"":" sc");
     b._bd.innerHTML=(run?"▶ "+run+" igång":"")+(run&&onscr?"<br>":"")+(onscr?"● på skärmen":"");
   });
 }
-document.getElementById("back").onclick=function(){if(location.hash==="#d")history.back();else{curDay=null;view();}};
-window.addEventListener("hashchange",function(){if(location.hash!=="#d"){curDay=null;view();}});
+$("back").onclick=function(){if(location.hash==="#d")history.back();else{mode="menu";curDay=null;view();}};
+window.addEventListener("hashchange",function(){if(location.hash!=="#d"&&mode==="day"){mode="menu";curDay=null;view();}});
 if("serviceWorker" in navigator){try{navigator.serviceWorker.register("sw.js",{scope:"/remote.html"}).catch(function(){});}catch(e){}}
+/* ---------- klockor ---------- */
 function paint(){
   if(!data)return;var dt=(Date.now()-recv)/1000+(data.age||0);
   data.list.forEach(function(t){
@@ -146,20 +199,23 @@ function send(c,i){
   if(navigator.vibrate)navigator.vibrate(15);
   post({action:"tmCmd",c:c}).then(function(){setTimeout(poll,900);setTimeout(poll,2200);}).catch(function(){});
 }
-function setSt(on,t){var s=document.getElementById("st");s.className=on?"on":"off";s.lastChild.textContent=t;}
+function setSt(on,t){var s=$("st");s.className=on?"on":"off";s.lastChild.textContent=t;}
 function poll(){
-  if(busy)return;busy=true;
+  if(busy||mode==="pin"||mode==="rooms")return;
+  if(!room){busy=true;loadRooms(true).then(function(){busy=false;}).catch(function(e){busy=false;if(!e.auth)setSt(false,"Ingen kontakt");});return;}
+  busy=true;
   post({action:"tmGet"}).then(function(j){
     busy=false;
-    if(!j||!j.ok||!j.state){setSt(false,"Ingen skärm ansluten");if(!data)document.getElementById("msg").textContent="Öppna presentationen på skärmen så dyker klockorna upp här.";return;}
+    if(!j||!j.ok||!j.state){setSt(false,"Rum "+room+": ingen skärm");$("msg").style.display="block";$("msg").textContent="Ingen skärm ansluten i rummet "+room+". Byt rum eller öppna presentationen på skärmen.";if(!days.length){var R=$("menu");R.style.display="block";R.innerHTML="";var rm=el("button","","Byt rum ⇄");rm.id="rm";rm.onclick=function(){loadRooms(false);};R.appendChild(rm);}return;}
     var age=(j.now-j.t)/1000;
-    if(age>30){setSt(false,"Skärmen offline");}else setSt(true,"Ansluten");
+    if(age>30){setSt(false,"Skärmen offline");}else setSt(true,room);
     var st=j.state;data={list:st.list,cur:st.cur,age:Math.max(0,age)};recv=Date.now();
-    var ns=st.list.map(function(t){return t.i+t.sn+t.n;}).join("|");
-    if(ns!==sig){sig=ns;build(st.list,st.cur);}
-    document.getElementById("msg").style.display="none";
+    var ns=room+"|"+st.list.map(function(t){return t.i+t.sn+t.n;}).join("|");
+    if(ns!==sig){sig=ns;build(st.list);}
+    $("msg").style.display="none";
     paint();
-  }).catch(function(){busy=false;setSt(false,"Ingen kontakt");});
+  }).catch(function(e){busy=false;if(!e.auth)setSt(false,"Ingen kontakt");});
 }
-setInterval(paint,200);setInterval(poll,1500);poll();
+view();
+setInterval(paint,200);setInterval(poll,1500);if(!SECRET)needPin(false,false);else poll();
 </script></body></html>
