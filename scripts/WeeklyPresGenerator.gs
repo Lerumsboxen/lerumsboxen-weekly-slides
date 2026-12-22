@@ -137,6 +137,8 @@ function doPost(e) {
     if (body.action === 'tmSync') return json_(tmSync_(body));
     if (body.action === 'tmCmd') return json_(tmCmd_(body));
     if (body.action === 'tmGet') return json_(tmGet_());
+    if (body.action === 'ping') return json_({ok: true, version: 'fjarrkontroll-1'});
+    if (body.action) return json_({ok: false, error: 'Okänd åtgärd: ' + body.action});
 
     var monday = body.isoMonday
       ? new Date(body.isoMonday + 'T00:00:00')
