@@ -1,0 +1,109 @@
+<!doctype html><html lang="sv"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0d">
+<title>Lerumsboxen — Klockor</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#0b0b0d;color:#fff;font-family:"Barlow Condensed",system-ui,sans-serif;padding:env(safe-area-inset-top) max(14px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+header{position:sticky;top:0;z-index:5;background:#0b0b0d;display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid #26262c}
+h1{margin:0;font-size:22px;letter-spacing:.1em;text-transform:uppercase}
+#st{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:#9a9aa5;display:flex;align-items:center;gap:8px}
+#st i{width:10px;height:10px;border-radius:50%;background:#555;display:inline-block}
+#st.on i{background:#4ade80}#st.off i{background:#ff6b5b}
+.grp{margin-top:22px}
+.gh{font-size:15px;letter-spacing:.12em;text-transform:uppercase;color:#9a9aa5;padding:6px 2px;display:flex;justify-content:space-between;cursor:pointer}
+.gh b{color:#FF9900;font-weight:600}
+.card{background:#16161a;border:1px solid #26262c;border-radius:14px;padding:14px 16px;margin-top:10px}
+.card.run{border-color:#4ade80}.card.prep{border-color:#FF9900}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.nm{font-size:22px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.lb{font-size:16px;color:#9a9aa5;letter-spacing:.08em;text-transform:uppercase;text-align:right}
+.clk{font-size:76px;font-weight:700;line-height:1;text-align:center;margin:8px 0 0;font-variant-numeric:tabular-nums}
+.clk.small{font-size:34px;color:#9a9aa5;padding:16px 0 10px}
+.clk.prep{color:#FF9900}.clk.rest{color:#4ade80}.clk.done{color:#ffc850}.clk.pause{opacity:.5}
+.sub{text-align:center;font-size:18px;letter-spacing:.14em;color:#c8c8d0;min-height:24px;text-transform:uppercase}
+.row{display:flex;gap:10px;margin-top:10px}
+button{font:inherit;font-size:22px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;border:0;border-radius:12px;padding:16px 10px;color:#fff;background:#2a2a31;flex:1;touch-action:manipulation}
+button:active{filter:brightness(1.3)}
+button.go{background:#1f9d55}
+button.pp{background:#2f6fed}
+button[disabled]{opacity:.35}
+#msg{text-align:center;color:#9a9aa5;margin-top:40px;font-size:18px;letter-spacing:.06em}
+</style></head><body>
+<header><h1>Klockor</h1><div id="st"><i></i><span>Ansluter…</span></div></header>
+<div id="list"></div><div id="msg">Hämtar klockor…</div>
+<script>
+var API="https://script.google.com/macros/s/AKfycbxGNXY5Du0EUvnfXIIWz7fhvr_BHqBLsiuK5U5k6F5dLsepBOgTAOiJk-uT1zaSQTar/exec",SECRET="1337";
+function p2(n){return n<10?"0"+n:""+n;}
+function isoOf(d){return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate());}
+function mondayOf(d){var x=new Date(d.getFullYear(),d.getMonth(),d.getDate()),w=x.getDay();x.setDate(x.getDate()+(w===0?-6:1-w));return x;}
+var qs=new URLSearchParams(location.search);
+function fmt(s){s=Math.max(0,Math.ceil(s-1e-9));var m=Math.floor(s/60),x=s%60;return p2(m)+":"+p2(x);}
+function post(o){o.secret=SECRET;return fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(o)}).then(function(r){return r.json();});}
+var data=null,recv=0,cards={},groups={},sig="",firstScroll=false,busy=false;
+function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}
+function build(list,cur){
+  var L=document.getElementById("list");L.innerHTML="";cards={};groups={};
+  list.forEach(function(t){
+    var g=groups[t.s];
+    if(!g){
+      g=el("div","grp");var h=el("div","gh");h.appendChild(el("span","",t.sn));var b=el("b","","");h.appendChild(b);
+      h.title="Visa denna slide på skärmen";h.onclick=function(){send({t:"goto",s:t.s});};
+      g.appendChild(h);g._b=b;L.appendChild(g);groups[t.s]=g;
+    }
+    var c=el("div","card"),top=el("div","top");top.appendChild(el("div","nm",t.n));var lb=el("div","lb","");top.appendChild(lb);
+    var clk=el("div","clk"),sub=el("div","sub"),row=el("div","row");
+    var go=el("button","go","▶ Starta"),pp=el("button","pp","⏸ Paus"),rs=el("button","rs","↺ Nollställ");
+    go.onclick=function(){send({t:"start",i:t.i,n:t.n},t.i);};
+    pp.onclick=function(){send({t:"toggle",i:t.i,n:t.n},t.i);};
+    rs.onclick=function(){send({t:"reset",i:t.i,n:t.n},t.i);};
+    row.appendChild(go);row.appendChild(pp);row.appendChild(rs);
+    c.appendChild(top);c.appendChild(clk);c.appendChild(sub);c.appendChild(row);g.appendChild(c);
+    cards[t.i]={c:c,lb:lb,clk:clk,sub:sub,go:go,pp:pp,rs:rs,nm:t.n};
+  });
+}
+function paint(){
+  if(!data)return;var dt=(Date.now()-recv)/1000+(data.age||0);
+  data.list.forEach(function(t){
+    var k=cards[t.i];if(!k)return;
+    var idle=t.st==="idle",run=t.st==="run";
+    k.c.className="card"+(run?(t.c==="prep"?" prep":" run"):"");
+    k.lb.textContent=idle?"":t.lb;
+    var v=t.v;
+    if(!idle&&v!=null){if(run)v=t.d==="down"?Math.max(0,t.v-dt):t.v+dt;}
+    if(idle){k.clk.className="clk small";k.clk.textContent=t.lb||"—";k.sub.textContent="";}
+    else{
+      var txt=t.t==="KLAR"?"KLAR":(t.c==="prep"?String(Math.ceil(v-1e-9)):fmt(v));
+      k.clk.className="clk"+(t.c?" "+t.c:"")+(t.st==="pause"?" pause":"");k.clk.textContent=txt;k.sub.textContent=t.l||(t.st==="pause"?"PAUSAD":"");
+    }
+    k.go.style.display=idle?"":"none";
+    k.pp.style.display=(t.st==="run"||t.st==="pause")?"":"none";
+    k.pp.textContent=t.st==="pause"?"▶ Fortsätt":"⏸ Paus";
+    k.rs.style.display=idle?"none":"";
+  });
+  for(var s in groups){groups[s]._b.textContent=(+s===data.cur)?"● På skärmen":"";}
+}
+function send(c,i){
+  if(i!=null&&cards[i]){cards[i].c.style.opacity=".6";setTimeout(function(){cards[i].c.style.opacity="";},1800);}
+  if(navigator.vibrate)navigator.vibrate(15);
+  post({action:"tmCmd",c:c}).then(function(){setTimeout(poll,900);setTimeout(poll,2200);}).catch(function(){});
+}
+function setSt(on,t){var s=document.getElementById("st");s.className=on?"on":"off";s.lastChild.textContent=t;}
+function poll(){
+  if(busy)return;busy=true;
+  post({action:"tmGet"}).then(function(j){
+    busy=false;
+    if(!j||!j.ok||!j.state){setSt(false,"Ingen skärm ansluten");if(!data)document.getElementById("msg").textContent="Öppna presentationen på skärmen så dyker klockorna upp här.";return;}
+    var age=(j.now-j.t)/1000;
+    if(age>30){setSt(false,"Skärmen offline");}else setSt(true,"Ansluten");
+    var st=j.state;data={list:st.list,cur:st.cur,age:Math.max(0,age)};recv=Date.now();
+    var ns=st.list.map(function(t){return t.i+t.sn+t.n;}).join("|");
+    if(ns!==sig){sig=ns;build(st.list,st.cur);}
+    document.getElementById("msg").style.display="none";
+    paint();
+    if(!firstScroll&&groups[st.cur]){firstScroll=true;groups[st.cur].scrollIntoView();window.scrollBy(0,-60);}
+  }).catch(function(){busy=false;setSt(false,"Ingen kontakt");});
+}
+setInterval(paint,200);setInterval(poll,1500);poll();
+</script></body></html>
