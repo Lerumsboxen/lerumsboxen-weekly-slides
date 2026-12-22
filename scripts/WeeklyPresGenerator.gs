@@ -1548,9 +1548,10 @@ function CSS_() {
     '.edit-mode .tmr{display:none}',
     '.tm-x{display:none}',
     'body.tm-fullon .nav{z-index:9300}',
-    '.tm-full{position:fixed!important;left:0!important;top:0!important;right:0!important;bottom:0!important;z-index:9400;width:auto!important;height:auto!important;margin:0!important;border-radius:0!important;border:0!important;flex:none!important;padding:36vh 5vw 4vh!important;background:var(--tmbg,#0b0b0d)!important;overflow:hidden;display:flex!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;text-align:center!important}',
+    '.tm-full{position:fixed!important;left:0!important;top:0!important;right:0!important;bottom:0!important;z-index:9400;width:auto!important;height:auto!important;margin:0!important;border-radius:0!important;border:0!important;flex:none!important;padding:23vh 4vw 3vh!important;background:var(--tmbg,#0b0b0d)!important;overflow:hidden;display:flex!important;flex-direction:column!important;justify-content:flex-start!important;align-items:center!important;text-align:center!important;gap:1.5vh!important}',
+    '.tm-full::before,.tm-full::after{content:"";flex:1 1 0;min-height:0}',
     '.tm-full>*:not(.tmr):not(.tm-x){text-align:center;max-width:100%}',
-    '.tm-full .tmr{position:fixed!important;top:3vh!important;left:50%!important;right:auto!important;transform:translateX(-50%) scale(2.1)!important;transform-origin:top center!important;z-index:9500}',
+    '.tm-full .tmr{position:fixed!important;top:2vh!important;right:1.5vw!important;left:auto!important;transform:scale(1.35)!important;transform-origin:top right!important;z-index:9500}',
     '.tm-full .tm-x{display:block;position:fixed;bottom:2.5vh;left:2vw;z-index:9500;font:inherit;font-size:1.6vw;color:#fff;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.35);border-radius:6px;padding:.1em .6em;cursor:pointer}'
   ].join('');
 }
@@ -2209,8 +2210,8 @@ function JS_() {
     '  if(on){',
     '    var sl=u.closest(".slide");u.style.setProperty("--tmbg",getComputedStyle(sl).backgroundColor);',
     '    u.classList.add("tm-full");document.body.classList.add("tm-fullon");',
-    '    var f=4.5,n=0;u.style.setProperty("--fit",f);',
-    '    while(ovf(u)&&f>0.4&&n++<60){f=+(f-0.05).toFixed(2);u.style.setProperty("--fit",f);}',
+    '    var f=6,n=0;u.style.setProperty("--fit",f);',
+    '    while(ovf(u)&&f>0.4&&n++<80){f=+(f-0.1).toFixed(2);u.style.setProperty("--fit",f);}',
     '  }else if(u.classList.contains("tm-full")){',
     '    u.classList.remove("tm-full");u.style.removeProperty("--tmbg");',
     '    if(!document.querySelector(".tm-full"))document.body.classList.remove("tm-fullon");',
