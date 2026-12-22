@@ -1550,7 +1550,9 @@ function CSS_() {
     'body.tm-fullon .nav{z-index:9300}',
     '.tm-full{position:fixed!important;left:0!important;top:0!important;right:0!important;bottom:0!important;z-index:9400;width:auto!important;height:auto!important;margin:0!important;border-radius:0!important;border:0!important;flex:none!important;padding:9vh 4vw!important;background:var(--tmbg,#0b0b0d)!important;overflow:hidden;display:flex!important;flex-direction:column!important;justify-content:flex-start!important;align-items:center!important;text-align:center!important;gap:1.5vh!important}',
     '.tm-full::before,.tm-full::after{content:"";flex:1 1 0;min-height:0}',
-    '.tm-full .sec,.tm-full .box-hd,.tm-full .spec-hd{font-size:calc(3vw*var(--fit,1))!important;line-height:1.1!important}',
+    '.tm-full .sec,.tm-full .spec-hd{font-size:calc(3.4vw*var(--fit,1))!important;line-height:1.1!important}',
+    '.tm-full .box-hd{font-size:calc(3.4vw*var(--fit,1))!important;line-height:1.15!important}',
+    '.tm-full .txt,.tm-full .txt *,.tm-full .spec-body,.tm-full .spec-body *,.tm-full .club-body,.tm-full .club-body *{font-size:calc(2.8vw*var(--fit,1))!important;line-height:1.35!important}',
     '.tm-full>*:not(.tmr):not(.tm-x){text-align:center;max-width:100%}',
     '.tm-full .tmr{position:fixed!important;top:2vh!important;right:1.5vw!important;left:auto!important;transform:scale(1.35)!important;transform-origin:top right!important;z-index:9500}',
     '.tm-full .tm-x{display:block;position:fixed;bottom:2.5vh;left:2vw;z-index:9500;font:inherit;font-size:1.6vw;color:#fff;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.35);border-radius:6px;padding:.1em .6em;cursor:pointer}'
