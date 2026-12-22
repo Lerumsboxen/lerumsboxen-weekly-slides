@@ -24,7 +24,7 @@ h1{margin:0;font-size:22px;letter-spacing:.1em;text-transform:uppercase}
 .card{background:#16161a;border:1px solid #26262c;border-radius:14px;padding:14px 16px;margin-top:10px}
 .card.run{border-color:#4ade80}.card.prep{border-color:#FF9900}
 .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-.nm{font-size:22px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:22px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
 .lb{font-size:16px;color:#9a9aa5;letter-spacing:.08em;text-transform:uppercase;text-align:right}
 .clk{font-size:76px;font-weight:700;line-height:1;text-align:center;margin:8px 0 0;font-variant-numeric:tabular-nums}
 .clk.small{font-size:34px;color:#9a9aa5;padding:16px 0 10px}
@@ -73,7 +73,7 @@ function build(list,cur){
       h.title="Visa denna slide på skärmen";h.onclick=function(){send({t:"goto",s:t.s});};
       g.appendChild(h);g._b=b;L.appendChild(g);groups[t.s]=g;
     }
-    var c=el("div","card"),top=el("div","top");top.appendChild(el("div","nm",t.n));var lb=el("div","lb","");top.appendChild(lb);
+    var c=el("div","card"),top=el("div","top");top.appendChild(el("div","nm",t.nm||t.n));var lb=el("div","lb","");top.appendChild(lb);
     var clk=el("div","clk"),sub=el("div","sub"),row=el("div","row");
     var go=el("button","go","▶ Starta"),pp=el("button","pp","⏸ Paus"),rs=el("button","rs","↺ Nollställ");
     go.onclick=function(){send({t:"start",i:t.i,n:t.n},t.i);};
